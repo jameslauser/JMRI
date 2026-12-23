@@ -60,6 +60,7 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
 
     private String _status = "";
     private Train _train = null;
+    private final List<Track> _fullTracks = new ArrayList<>(); // tracks without room for the car
     PrintWriter _buildReport = null; // build report
     LocalDateTime _startTime; // when routing started
 
@@ -111,6 +112,25 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
     }
 
     /**
+     * Provides the tracks that the specified train could have delivered the car
+     * to during the last call to setDestination, but there wasn't enough space.
+     * Can be the car's final destination track, or an interim track when using
+     * two or more trains. Doesn't include alternate or yard tracks that were
+     * tried because the car's final destination track was full.
+     *
+     * @return list of tracks that didn't have space for the car, can be empty
+     */
+    public List<Track> getFullTracks() {
+        return new ArrayList<>(_fullTracks);
+    }
+
+    private void addFullTrack(Track track, String status) {
+        if (track != null && status.startsWith(Track.LENGTH) && !_fullTracks.contains(track)) {
+            _fullTracks.add(track);
+        }
+    }
+
+    /**
      * Attempts to set the car's destination if a final destination exists. Only
      * sets the car's destination if the train is part of the car's route.
      *
@@ -120,6 +140,7 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
      * @return true if car can be routed.
      */
     public boolean setDestination(Car car, Train train, PrintWriter buildReport) {
+        _fullTracks.clear();
         if (car.getTrack() == null || car.getFinalDestination() == null) {
             return false;
         }
@@ -358,6 +379,7 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
         if (_status.equals(Track.OKAY)) {
             return true; // done, car has new destination
         }
+        addFullTrack(clone.getDestinationTrack(), _status);
         addLine(Bundle.getMessage("RouterCanNotDeliverCar", car.toString(), clone.getDestinationName(),
                 clone.getDestinationTrackName(), _status,
                 (clone.getDestinationTrack() == null ? Bundle.getMessage("RouterDestination")
@@ -654,6 +676,9 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
 
                 _status = car.checkDestination(track.getLocation(), track);
                 if (_status.startsWith(Track.LENGTH)) {
+                    if (_train == firstTrain) {
+                        addFullTrack(track, _status);
+                    }
                     // if the issue is length at the interim track, add message
                     // to build report
                     addLine(Bundle.getMessage("RouterCanNotDeliverCar",
@@ -1237,6 +1262,7 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
         }
         _status = car.setDestination(track.getLocation(), track);
         if (!_status.equals(Track.OKAY)) {
+            addFullTrack(track, _status);
             addLine(Bundle.getMessage("RouterCanNotDeliverCar", car.toString(),
                     track.getLocation().getName(), track.getName(), _status, track.getTrackTypeName()));
             return false;

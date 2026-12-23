@@ -315,6 +315,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
     private boolean forwardToYardEnabled = true; // when true forward car to yard if track is full
     private boolean onlyActiveTrains = false; // when true only active trains are used for routing
     private boolean checkCarDestination = false; // when true check car's track for valid destination
+    private boolean prioritizeOutbound = false; // when true pull cars from full tracks first if space is needed
 
     private boolean carLogger = false; // when true car logger is enabled
     private boolean engineLogger = false; // when true engine logger is enabled
@@ -484,6 +485,20 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
 
     public static void setForwardToYardEnabled(boolean enabled) {
         getDefault().forwardToYardEnabled = enabled;
+    }
+
+    /**
+     * When true, and performing a multiple pass build, cars on a full track are
+     * given priority if pulling them frees up the space needed by another car.
+     * 
+     * @return true if enabled.
+     */
+    public static boolean isPrioritizeOutboundEnabled() {
+        return getDefault().prioritizeOutbound;
+    }
+
+    public static void setPrioritizeOutboundEnabled(boolean enabled) {
+        getDefault().prioritizeOutbound = enabled;
     }
 
     public static boolean isOnlyActiveTrainsEnabled() {
@@ -2237,6 +2252,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
         values.setAttribute(Xml.FORWARD_TO_YARD, isForwardToYardEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.ONLY_ACTIVE_TRAINS, isOnlyActiveTrainsEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.CHECK_CAR_DESTINATION, isCheckCarDestinationEnabled() ? Xml.TRUE : Xml.FALSE);
+        values.setAttribute(Xml.PRIORITIZE_OUTBOUND, isPrioritizeOutboundEnabled() ? Xml.TRUE : Xml.FALSE);
 
         // new format for logger options
         e.addContent(values = new Element(Xml.LOGGER));
@@ -3088,6 +3104,11 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
                 String enable = a.getValue();
                 log.debug("checkCarDestination: {}", enable);
                 setCheckCarDestinationEnabled(enable.equals(Xml.TRUE));
+            }
+            if ((a = operations.getChild(Xml.ROUTER).getAttribute(Xml.PRIORITIZE_OUTBOUND)) != null) {
+                String enable = a.getValue();
+                log.debug("prioritizeOutbound: {}", enable);
+                setPrioritizeOutboundEnabled(enable.equals(Xml.TRUE));
             }
         } else if (operations.getChild(Xml.SETTINGS) != null) {
             // the next four items are for backwards compatibility

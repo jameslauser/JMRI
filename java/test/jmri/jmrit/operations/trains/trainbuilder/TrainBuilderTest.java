@@ -2,6 +2,7 @@ package jmri.jmrit.operations.trains.trainbuilder;
 
 import java.io.*;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 
@@ -21689,6 +21690,306 @@ public class TrainBuilderTest extends OperationsTestCase {
         // car's load should NoBags
         Assert.assertEquals("load", "NoBags", c3.getLoadName());
         Assert.assertEquals("load", "NoBags", c6.getLoadName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Route FullA -> FullB -> FullC. The spur at FullB is full. FullB also has
+     * yard cars that have fewer moves than the cars on the spur, and are
+     * therefore normally pulled first.
+     *
+     * @param lengths the lengths of the cars on the spur, the first car has the
+     *                fewest moves. Couplers add 4 feet to each car.
+     * @return the cars on the spur
+     */
+    private List<Car> setupFullTrack(Train train, int spurLength, int... lengths) {
+        Setup.setBuildAggressive(true);
+        Setup.setNumberPasses(2);
+        Setup.setPrioritizeOutboundEnabled(true);
+        // the spur is the only track at B available to the inbound cars
+        Setup.setForwardToYardEnabled(false);
+
+        A = lmanager.newLocation("FullA");
+        A.addTrack("A Yard", Track.YARD).setLength(1000);
+        B = lmanager.newLocation("FullB");
+        Track spur = B.addTrack("B Spur", Track.SPUR);
+        spur.setLength(spurLength);
+        // confirm that a full track supersedes track priority
+        spur.setTrackPriority(Track.PRIORITY_LOW);
+        Track yard = B.addTrack("B Yard", Track.YARD);
+        yard.setLength(1000);
+        yard.deleteTypeName("Flat");
+        C = lmanager.newLocation("FullC");
+        C.addTrack("C Yard", Track.YARD).setLength(1000);
+
+        Route route = rmanager.newRoute("Full Track");
+        rA = route.addLocation(A);
+        rA.setMaxCarMoves(4);
+        rB = route.addLocation(B);
+        rB.setMaxCarMoves(4); // two moves on the first pass
+        rC = route.addLocation(C);
+        rC.setMaxCarMoves(20);
+        train.setRoute(route);
+
+        for (int i = 1; i < 11; i++) {
+            JUnitOperationsUtil.createAndPlaceCar("BY", Integer.toString(i), "Boxcar", "40", yard, i);
+        }
+        List<Car> cars = new ArrayList<>();
+        for (int i = 0; i < lengths.length; i++) {
+            cars.add(JUnitOperationsUtil.createAndPlaceCar("BS", Integer.toString(i), "Boxcar",
+                    Integer.toString(lengths[i]), spur, 100 + i));
+        }
+        return cars;
+    }
+
+    private Car createInboundCar(String number, String length, Location location, String trackName) {
+        Car car = JUnitOperationsUtil.createAndPlaceCar("IN", number, "Boxcar", length,
+                location.getTrackByName(trackName, null), 0);
+        car.setFinalDestination(B);
+        car.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        return car;
+    }
+
+    /**
+     * Car at A can't be delivered on the first pass since the spur at B is
+     * full. Only one of the cars on the spur is pulled when B is processed during
+     * the same pass, and the car at A is delivered on the second pass.
+     */
+    @Test
+    public void testFullTrackPrioritySamePass() {
+        Train train = tmanager.newTrain("testFullTrackPrioritySamePass");
+        List<Car> spurCars = setupFullTrack(train, 90, 40, 40);
+        Car inbound = createInboundCar("1", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("1st car pulled", rB, spurCars.get(0).getRouteLocation());
+        Assert.assertEquals("1st car destination", "C Yard", spurCars.get(0).getDestinationTrackName());
+        Assert.assertNull("2nd car not pulled", spurCars.get(1).getTrain());
+        Assert.assertEquals("inbound car delivered", "B Spur", inbound.getDestinationTrackName());
+        Assert.assertEquals("inbound car train", train, inbound.getTrain());
+        // only the order changes, the number of moves is still respected
+        Assert.assertEquals("moves at B", 4, rB.getCarMoves());
+        // the remaining cars are still pulled by number of moves
+        Assert.assertEquals("yard car 1", train, cmanager.getByRoadAndNumber("BY", "1").getTrain());
+        Assert.assertEquals("yard car 2", train, cmanager.getByRoadAndNumber("BY", "2").getTrain());
+        Assert.assertNull("yard car 3", cmanager.getByRoadAndNumber("BY", "3").getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The first car on the spur is too short, the second is long enough.
+     */
+    @Test
+    public void testFullTrackPriorityLongerCar() {
+        Train train = tmanager.newTrain("testFullTrackPriorityLongerCar");
+        List<Car> spurCars = setupFullTrack(train, 100, 30, 50);
+        Car inbound = createInboundCar("1", "50", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("short car not pulled", spurCars.get(0).getTrain());
+        Assert.assertEquals("long car pulled", train, spurCars.get(1).getTrain());
+        Assert.assertEquals("inbound car delivered", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * No single car on the spur is long enough, two are needed.
+     */
+    @Test
+    public void testFullTrackPriorityTwoCarsNeeded() {
+        Train train = tmanager.newTrain("testFullTrackPriorityTwoCarsNeeded");
+        List<Car> spurCars = setupFullTrack(train, 105, 30, 30, 30);
+        Car inbound = createInboundCar("1", "60", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("1st car pulled", train, spurCars.get(0).getTrain());
+        Assert.assertEquals("2nd car pulled", train, spurCars.get(1).getTrain());
+        Assert.assertNull("3rd car not pulled", spurCars.get(2).getTrain());
+        Assert.assertEquals("inbound car delivered", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Two cars are waiting for the spur, so two cars need to be pulled.
+     */
+    @Test
+    public void testFullTrackPriorityTwoInboundCars() {
+        Train train = tmanager.newTrain("testFullTrackPriorityTwoInboundCars");
+        List<Car> spurCars = setupFullTrack(train, 135, 40, 40, 40);
+        Car inbound1 = createInboundCar("1", "40", A, "A Yard");
+        Car inbound2 = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("1st car pulled", train, spurCars.get(0).getTrain());
+        Assert.assertEquals("2nd car pulled", train, spurCars.get(1).getTrain());
+        Assert.assertNull("3rd car not pulled", spurCars.get(2).getTrain());
+        Assert.assertEquals("1st inbound car delivered", "B Spur", inbound1.getDestinationTrackName());
+        Assert.assertEquals("2nd inbound car delivered", "B Spur", inbound2.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The first car selected can't be moved, so a different car is selected on
+     * the next pass.
+     */
+    @Test
+    public void testFullTrackPrioritySkipFailedCar() {
+        Train train = tmanager.newTrain("testFullTrackPrioritySkipFailedCar");
+        List<Car> spurCars = setupFullTrack(train, 90, 40, 40);
+        Setup.setNumberPasses(3);
+        // there isn't a track for this car
+        spurCars.get(0).setTypeName("Flat");
+        C.deleteTypeName("Flat");
+        createInboundCar("1", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("1st car can't be moved", spurCars.get(0).getTrain());
+        Assert.assertEquals("2nd car pulled", train, spurCars.get(1).getTrain());
+        // two yard cars on the first pass, 2nd spur car and a yard car on the next
+        Assert.assertEquals("yard car 3", train, cmanager.getByRoadAndNumber("BY", "3").getTrain());
+        Assert.assertNull("yard car 4", cmanager.getByRoadAndNumber("BY", "4").getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The space needed can't be freed, so the normal car order is used.
+     */
+    @Test
+    public void testFullTrackPriorityNotEnoughSpace() {
+        Train train = tmanager.newTrain("testFullTrackPriorityNotEnoughSpace");
+        List<Car> spurCars = setupFullTrack(train, 70, 30, 30);
+        // not available to the train being built
+        spurCars.get(1).setTrain(tmanager.newTrain("Other Train"));
+        Car inbound = createInboundCar("1", "60", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("1st car not pulled", spurCars.get(0).getTrain());
+        Assert.assertNull("inbound car not delivered", inbound.getTrain());
+        Assert.assertEquals("yard car 4", train, cmanager.getByRoadAndNumber("BY", "4").getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The blocked car is at the same location as the full spur. The car on the
+     * spur is processed next, and the blocked car makes a local move.
+     */
+    @Test
+    public void testFullTrackPrioritySameLocation() {
+        Train train = tmanager.newTrain("testFullTrackPrioritySameLocation");
+        List<Car> spurCars = setupFullTrack(train, 50, 40);
+        Car inbound = createInboundCar("1", "40", B, "B Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("spur car pulled", train, spurCars.get(0).getTrain());
+        Assert.assertEquals("local move", "B Spur", inbound.getDestinationTrackName());
+        Assert.assertEquals("local move", rB, inbound.getRouteLocation());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The car doesn't have a final destination, and the full spur is the only
+     * track in the train's route that accepts the car.
+     */
+    @Test
+    public void testFullTrackPriorityNoFinalDestination() {
+        Train train = tmanager.newTrain("testFullTrackPriorityNoFinalDestination");
+        List<Car> spurCars = setupFullTrack(train, 50, 40);
+        Car inbound = JUnitOperationsUtil.createAndPlaceCar("IN", "1", "Flat", "40",
+                A.getTrackByName("A Yard", null), 0);
+        C.deleteTypeName("Flat");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("spur car pulled", train, spurCars.get(0).getTrain());
+        Assert.assertEquals("inbound car delivered", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The car is picked up at C, after B has been processed, and is delivered
+     * when the train returns to B. The car on the spur wasn't tried on the first
+     * pass, and is pulled at the start of the second pass.
+     */
+    @Test
+    public void testFullTrackPriorityNextPass() {
+        Train train = tmanager.newTrain("testFullTrackPriorityNextPass");
+        List<Car> spurCars = setupFullTrack(train, 50, 40);
+        RouteLocation rB2 = train.getRoute().addLocation(B);
+        rB2.setPickUpAllowed(false);
+        Car inbound = createInboundCar("1", "40", C, "C Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("spur car pulled", rB, spurCars.get(0).getRouteLocation());
+        Assert.assertEquals("inbound car delivered", "B Spur", inbound.getDestinationTrackName());
+        Assert.assertEquals("inbound car route destination", rB2, inbound.getRouteDestination());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The option is disabled by default, the normal car order is used.
+     */
+    @Test
+    public void testFullTrackPriorityDisabled() {
+        Assert.assertFalse("default", Setup.isPrioritizeOutboundEnabled());
+        Train train = tmanager.newTrain("testFullTrackPriorityDisabled");
+        List<Car> spurCars = setupFullTrack(train, 50, 40);
+        Setup.setPrioritizeOutboundEnabled(false);
+        Car inbound = createInboundCar("1", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("spur car not pulled", spurCars.get(0).getTrain());
+        Assert.assertNull("inbound car not delivered", inbound.getTrain());
+        Assert.assertEquals("yard car 4", train, cmanager.getByRoadAndNumber("BY", "4").getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * With a single pass there's no benefit in freeing up space, the normal car
+     * order is used.
+     */
+    @Test
+    public void testFullTrackPrioritySinglePass() {
+        Train train = tmanager.newTrain("testFullTrackPrioritySinglePass");
+        List<Car> spurCars = setupFullTrack(train, 50, 40);
+        Setup.setNumberPasses(1);
+        Car inbound = createInboundCar("1", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("spur car not pulled", spurCars.get(0).getTrain());
+        Assert.assertNull("inbound car not delivered", inbound.getTrain());
+        Assert.assertEquals("yard car 1", train, cmanager.getByRoadAndNumber("BY", "1").getTrain());
 
         JUnitOperationsUtil.checkOperationsShutDownTask();
     }

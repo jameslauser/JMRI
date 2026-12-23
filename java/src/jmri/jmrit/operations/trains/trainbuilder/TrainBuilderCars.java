@@ -505,12 +505,34 @@ public class TrainBuilderCars extends TrainBuilderEngines {
                 addLine(FIVE, BLANK_LINE);
                 continue;
             }
+            startCar(car);
+            int completedMoves = _completedMoves;
             findDestinationsFromLocation(rl, car, isSecondPass);
+            if (completedMoves != _completedMoves) {
+                carAddedToTrain(car);
+            } else if (_freeFullTracks) {
+                carBlocked(car, rl.getLocation());
+            }
         }
         if (!foundCar && !isSecondPass) {
             addLine(FIVE, Bundle.getMessage("buildNoCarsAtLocation", rl.getName()));
             addLine(FIVE, BLANK_LINE);
         }
+    }
+
+    /**
+     * Try to route the car using the train being built. Also saves any tracks
+     * that didn't have space for the car.
+     *
+     * @param car the car to route
+     * @return true if car can be routed
+     */
+    private boolean routeCar(Car car) {
+        boolean routed = router.setDestination(car, getTrain(), getBuildReport());
+        for (Track track : router.getFullTracks()) {
+            addFullTrackForCar(track);
+        }
+        return routed;
     }
 
     protected void findDestinationsFromLocation(RouteLocation rl, Car car, boolean isSecondPass)
@@ -744,7 +766,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
             // try routing car
             car.setFinalDestination(track.getLocation());
             car.setFinalDestinationTrack(track);
-            if (router.setDestination(car, getTrain(), getBuildReport()) && car.getDestination() != null) {
+            if (routeCar(car) && car.getDestination() != null) {
                 // return car with this custom load and destination
                 addLine(FIVE,
                         Bundle.getMessage("buildCreateNewLoadForCar", car.toString(), si.getReceiveLoadName(),
@@ -844,7 +866,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
             // boolean
             if (generateLoadCarDepartingAndTerminatingIntoStaging(car, track)) {
                 // test to see if destination is reachable by this train
-                if (router.setDestination(car, getTrain(), getBuildReport()) && car.getDestination() != null) {
+                if (routeCar(car) && car.getDestination() != null) {
                     return true; // done, car has a custom load and a final
                                  // destination
                 }
@@ -1147,7 +1169,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
                 // try to send car to staging
                 car.setFinalDestination(track.getLocation());
                 // test to see if destination is reachable by this train
-                if (router.setDestination(car, getTrain(), getBuildReport())) {
+                if (routeCar(car)) {
                     _routeToTrackFound = true; // found a route to staging
                 }
                 if (car.getDestination() != null) {
@@ -1201,6 +1223,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
                                 car.getLoadType().toLowerCase(), car.getLoadName(), status));
                 return false;
             }
+            addFullTrackForCar(track);
             if (track.getAlternateTrack() == null) {
                 // report that the spur is full and no alternate
                 addLine(SEVEN,
@@ -1264,7 +1287,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
         car.setFinalDestination(track.getLocation());
         car.setFinalDestinationTrack(track);
         // test to see if destination is reachable by this train
-        if (router.setDestination(car, getTrain(), getBuildReport()) && track.isHoldCarsWithCustomLoadsEnabled()) {
+        if (routeCar(car) && track.isHoldCarsWithCustomLoadsEnabled()) {
             _routeToTrackFound = true; // if we don't find another spur, don't
                                        // move car
         }
@@ -1310,6 +1333,9 @@ public class TrainBuilderCars extends TrainBuilderEngines {
         String status = car.checkDestination(track.getLocation(), track);
 
         if (!status.equals(Track.OKAY)) {
+            if (status.startsWith(Track.LENGTH)) {
+                addFullTrackForCar(track);
+            }
             addLine(SEVEN,
                     Bundle.getMessage("buildNoDestTrackNewLoad", StringUtils.capitalize(track.getTrackTypeName()),
                             track.getLocation().getName(), track.getName(), car.toString(),
@@ -1331,7 +1357,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
         car.setFinalDestination(track.getLocation());
         car.setFinalDestinationTrack(track);
         // test to see if destination is reachable by this train
-        if (router.setDestination(car, getTrain(), getBuildReport())) {
+        if (routeCar(car)) {
             log.debug("Can route car to destination ({}, {})", track.getLocation().getName(), track.getName());
         }
         if (car.getDestination() == null) {
@@ -1419,7 +1445,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
         }
 
         // now try and route the car
-        if (!router.setDestination(car, getTrain(), getBuildReport())) {
+        if (!routeCar(car)) {
             addLine(SEVEN,
                     Bundle.getMessage("buildNotAbleToSetDestination", car.toString(), router.getStatus()));
             // don't move car if routing issue was track space but not departing

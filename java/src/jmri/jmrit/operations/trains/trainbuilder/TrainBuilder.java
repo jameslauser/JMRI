@@ -550,6 +550,12 @@ public class TrainBuilder extends TrainBuilderCars {
         } else {
             addLine(THREE, Bundle.getMessage("buildMultiplePass", pass, Setup.getNumberPasses()));
         }
+        // only free up space on full tracks if there's another pass that can use it
+        boolean prioritizeOutbound = !normal && Setup.isPrioritizeOutboundEnabled();
+        _freeFullTracks = prioritizeOutbound && pass < Setup.getNumberPasses();
+        if (prioritizeOutbound) {
+            initializePriorityCars();
+        }
         // now go through each location starting at departure and place cars as
         // requested
         for (RouteLocation rl : getRouteList()) {
@@ -591,6 +597,10 @@ public class TrainBuilder extends TrainBuilderCars {
             // show the car load generation options for staging
             if (rl == getTrain().getTrainDepartsRouteLocation()) {
                 showLoadGenerationOptionsStaging();
+            }
+
+            if (prioritizeOutbound) {
+                sortPriorityCars(rl.getLocation(), 0);
             }
 
             _carIndex = 0; // see reportCarsNotMoved(rl) below

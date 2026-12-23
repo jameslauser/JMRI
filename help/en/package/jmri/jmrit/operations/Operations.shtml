@@ -1555,6 +1555,17 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       only use this feature if you needed to hard sort your cars by the car's next destination and
       final destination to specific C/I tracks.
 
+      <h4 id="PrioritizeOutbound">Prioritize outbound loads to free up space</h4>
+      This option is disabled by default, and is only available when building trains in <a
+        href="#BuildOptions">Aggressive</a> or On Time mode. When enabled, if a car can't be moved
+      because a track is full, the program selects just enough cars on that track to free up the
+      space needed, and processes them before the other cars at that location, regardless of their
+      track and load priorities. The blocked car can then be delivered on the next pass. Cars are
+      selected using the normal order, but a car that is too short can be passed over for a longer
+      one. If a selected car can't be moved, a different car can be tried on the next pass. Cars
+      aren't selected on the last pass, so three or more <a href="#BuildOptions">passes</a> are
+      needed for the program to try a different car.
+
       <h3 id="LoggingOptions">Logging Options</h3>
       If you want the OperationsPro&trade; to log your locomotive, car, or train movements to a
       file, select the appropriate checkboxes. The program will create a new directory called
@@ -7347,7 +7358,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         Using the default value of two passes, the first pass uses 50% of the available moves for
         each location when determining the number of cars to pick up, and the second pass does the
         remainder. By doing multiple passes, the program can "free" up some tracks that already have
-        cars there, thus increasing the number of cars that the train can service. Once a car has
+        cars there, thus increasing the number of cars that the train can service. See <a
+          href="#PrioritizeOutbound">Prioritize outbound loads to free up space</a> for an option
+        that pulls cars from full tracks first. Once a car has
         been scheduled for a pick up by a train in Aggressive mode, the car's current track space is
         available for other trains to use.
       </p>
