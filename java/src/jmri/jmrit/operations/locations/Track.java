@@ -688,6 +688,55 @@ public class Track extends PropertyChangeSupport {
     }
 
     /**
+     * The planned pickups percentage to use when determining available track
+     * space. Planned pickups relies on a train that will be built later to pull
+     * rolling stock from this track. Once all of the trains that can pull from
+     * this track are built, there aren't any more pulls to plan for, and the
+     * used track length is no longer ignored.
+     *
+     * @return the percentage of used track length to ignore, 0 if all of the
+     *         trains that can pull from this track are built.
+     */
+    public int getActiveIgnoreUsedLengthPercentage() {
+        if (getIgnoreUsedLengthPercentage() > IGNORE_0 && isAllPickupTrainsBuilt()) {
+            return IGNORE_0;
+        }
+        return getIgnoreUsedLengthPercentage();
+    }
+
+    /**
+     * Determines if all of the trains that can pull rolling stock from this
+     * track are built. A train that is being built isn't considered built.
+     *
+     * @return true if there's at least one train that can pull from this track,
+     *         and all of the trains that can are built.
+     */
+    public boolean isAllPickupTrainsBuilt() {
+        boolean found = false;
+        for (Train train : InstanceManager.getDefault(TrainManager.class).getList()) {
+            if (isPickupTrain(train)) {
+                if (!train.isBuilt()) {
+                    return false;
+                }
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    private boolean isPickupTrain(Train train) {
+        if (!isPickupTrainRouteServiced(train)) {
+            return false;
+        }
+        for (String type : train.getTypeNames()) {
+            if (isTypeNameAccepted(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Sets the number of rolling stock (cars and or engines) on this track
      */
     private void setNumberRS(int number) {
@@ -1521,25 +1570,9 @@ public class Track extends PropertyChangeSupport {
                 continue;
             }
             for (Train train : InstanceManager.getDefault(TrainManager.class).getTrainsByNameList()) {
-                if (!train.isTypeNameAccepted(carType) || !isPickupTrainAccepted(train)) {
-                    continue;
-                }
-                // does the train services this location and track?
-                Route route = train.getRoute();
-                if (route != null) {
-                    for (RouteLocation rLoc : route.getLocationsBySequenceList()) {
-                        if (rLoc.getName().equals(getLocation().getName()) &&
-                                rLoc.isPickUpAllowed() &&
-                                rLoc.getMaxCarMoves() > 0 &&
-                                !train.isLocationSkipped(rLoc) &&
-                                ((getTrainDirections() & rLoc.getTrainDirection()) != 0 || train.isLocalSwitcher()) &&
-                                ((getLocation().getTrainDirections() & rLoc.getTrainDirection()) != 0 ||
-                                        train.isLocalSwitcher())) {
-
-                            continue S1; // car type serviced by this train, try
-                                         // next car type
-                        }
-                    }
+                if (train.isTypeNameAccepted(carType) && isPickupTrainRouteServiced(train)) {
+                    continue S1; // car type serviced by this train, try next
+                                 // car type
                 }
             }
             // None of the trains servicing this track can pick up car type
@@ -1547,6 +1580,30 @@ public class Track extends PropertyChangeSupport {
             break;
         }
         return status;
+    }
+
+    /**
+     * Determines if the train is allowed to pull from this track, and if the
+     * train's route has a location where it can. Doesn't check the types of
+     * rolling stock serviced by the train.
+     */
+    private boolean isPickupTrainRouteServiced(Train train) {
+        Route route = train.getRoute();
+        if (route == null || !isPickupTrainAccepted(train)) {
+            return false;
+        }
+        for (RouteLocation rLoc : route.getLocationsBySequenceList()) {
+            if (rLoc.getName().equals(getLocation().getName()) &&
+                    rLoc.isPickUpAllowed() &&
+                    rLoc.getMaxCarMoves() > 0 &&
+                    !train.isLocationSkipped(rLoc) &&
+                    ((getTrainDirections() & rLoc.getTrainDirection()) != 0 || train.isLocalSwitcher()) &&
+                    ((getLocation().getTrainDirections() & rLoc.getTrainDirection()) != 0 ||
+                            train.isLocalSwitcher())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1689,7 +1746,7 @@ public class Track extends PropertyChangeSupport {
      *         length currently consuming track space.
      */
     private boolean checkPlannedPickUps(int length) {
-        if (getIgnoreUsedLengthPercentage() > IGNORE_0 && getAvailableTrackSpace() >= length) {
+        if (getActiveIgnoreUsedLengthPercentage() > IGNORE_0 && getAvailableTrackSpace() >= length) {
             return true;
         }
         return false;
@@ -1792,17 +1849,19 @@ public class Track extends PropertyChangeSupport {
 
     /**
      * Available track space. Adjusted when a track is using the planned pickups
-     * feature
+     * feature, unless all of the trains that can pull from this track are
+     * built.
      * 
      * @return available track space
      */
     public int getAvailableTrackSpace() {
+        int ignorePercentage = getActiveIgnoreUsedLengthPercentage();
         // calculate the available space
         int available = getLength() -
-                (getUsedLength() * (IGNORE_100 - getIgnoreUsedLengthPercentage()) / IGNORE_100 + getReserved());
+                (getUsedLength() * (IGNORE_100 - ignorePercentage) / IGNORE_100 + getReserved());
         // could be less if track is overloaded
         int available3 = getLength() +
-                (getLength() * getIgnoreUsedLengthPercentage() / IGNORE_100) -
+                (getLength() * ignorePercentage / IGNORE_100) -
                 getUsedLength() -
                 getReserved();
         if (available3 < available) {

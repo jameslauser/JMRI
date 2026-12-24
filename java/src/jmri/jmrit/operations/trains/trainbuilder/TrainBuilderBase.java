@@ -2282,7 +2282,8 @@ public class TrainBuilderBase extends TrainCommon {
             addLine(FIVE,
                     Bundle.getMessage("buildStagingTrackOccupied", terminateStageTrack.getName(),
                             terminateStageTrack.getNumberEngines(), terminateStageTrack.getNumberCars()));
-            if (terminateStageTrack.getIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
+            if (terminateStageTrack.getActiveIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
+                showPlannedPickupsNotUsed(FIVE, terminateStageTrack);
                 return false;
             } else {
                 addLine(FIVE,
@@ -2594,7 +2595,8 @@ public class TrainBuilderBase extends TrainCommon {
                 continue;
             }
             // report if track has planned pickups
-            if (testTrack.getIgnoreUsedLengthPercentage() > Track.IGNORE_0) {
+            showPlannedPickupsNotUsed(SEVEN, testTrack);
+            if (testTrack.getActiveIgnoreUsedLengthPercentage() > Track.IGNORE_0) {
                 addLine(SEVEN,
                         Bundle.getMessage("buildTrackHasPlannedPickups", testTrack.getName(),
                                 testTrack.getIgnoreUsedLengthPercentage(), testTrack.getLength(),
@@ -2730,6 +2732,18 @@ public class TrainBuilderBase extends TrainCommon {
             }
         }
         return rld;
+    }
+
+    /*
+     * Reports that a track's planned pickups are being ignored because all of
+     * the trains that can pull from the track are built.
+     */
+    private void showPlannedPickupsNotUsed(String level, Track track) {
+        if (track.getIgnoreUsedLengthPercentage() > Track.IGNORE_0 &&
+                track.getActiveIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
+            addLine(level, Bundle.getMessage("buildPlannedPickupsNotUsed", track.getName(),
+                    track.getIgnoreUsedLengthPercentage()));
+        }
     }
 
     /*

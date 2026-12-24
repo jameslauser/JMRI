@@ -8427,6 +8427,52 @@ public class TrainBuilderTest extends OperationsTestCase {
         JUnitOperationsUtil.checkOperationsShutDownTask();
     }
 
+    /**
+     * Planned pickups are only used when there's a train that can pull from the
+     * track that hasn't been built.
+     */
+    @Test
+    public void testPlannedPickupsAllTrainsBuilt() {
+        Location westford = JUnitOperationsUtil.createOneNormalLocation("Westford");
+        Track spur = westford.getTrackByName("Westford Spur 1", null);
+        Track interchange = westford.getTrackByName("Westford Interchange 1", null);
+        for (Track track : westford.getTracksList()) {
+            if (track != spur && track != interchange) {
+                westford.deleteTrack(track);
+            }
+        }
+        spur.setLength(100);
+        interchange.setLength(100);
+
+        Car c1 = JUnitOperationsUtil.createAndPlaceCar("A", "1", "Boxcar", "40", spur, 0);
+        JUnitOperationsUtil.createAndPlaceCar("A", "3", "Boxcar", "40", interchange, 20);
+        JUnitOperationsUtil.createAndPlaceCar("A", "4", "Boxcar", "40", interchange, 30);
+        interchange.setIgnoreUsedLengthPercentage(Track.IGNORE_100);
+
+        Route route = rmanager.newRoute("Route Westford");
+        route.addLocation(westford);
+        // only train 1 can pull from the interchange
+        Train train1 = tmanager.newTrain("Pulls from interchange");
+        train1.setRoute(route);
+        Train train2 = tmanager.newTrain("Can't pull from interchange");
+        train2.setRoute(route);
+        interchange.setPickupOption(Track.TRAINS);
+        interchange.addPickupId(train1.getId());
+
+        // train 1 hasn't been built, so there's space in the interchange
+        Assert.assertTrue(new TrainBuilder().build(train2));
+        Assert.assertEquals("c1 train", train2, c1.getTrain());
+        Assert.assertEquals("c1 destination", interchange, c1.getDestinationTrack());
+
+        // now with train 1 built, the interchange is full
+        train2.reset();
+        train1.setBuilt(true);
+        Assert.assertTrue(new TrainBuilder().build(train2));
+        Assert.assertNull("c1 train", c1.getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
     @Test
     public void testTurnFinalDestination() {
 

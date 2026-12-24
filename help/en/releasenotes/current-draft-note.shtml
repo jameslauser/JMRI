@@ -583,6 +583,7 @@
         <ul>
             <li>Minor improvement to the tool "Modify Locations Quick Service". You can now select a single track.</li>
             <li>Two new actions were added to Train Automation, "Build Selected Trains" and "Run Excel for Selected Trains". See the help for more info.</li>
+            <li>A track's planned pick ups are no longer used once all of the trains that can pick up cars from the track are built.</li>
         </ul>
 
    <h3>Panel Editor</h3>
