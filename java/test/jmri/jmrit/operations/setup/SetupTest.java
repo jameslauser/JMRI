@@ -57,6 +57,25 @@ public class SetupTest extends OperationsTestCase {
     }
 
     @Test
+    public void testStagingTryNextTrack() {
+        Assert.assertFalse("default", Setup.isStagingTryNextTrackEnabled());
+
+        // confirm that the option is saved and restored
+        Setup.setStagingTryNextTrackEnabled(true);
+        Element root = new Element("operations-config");
+        root.addContent(Setup.store());
+        Setup.setStagingTryNextTrackEnabled(false);
+        Setup.load(root);
+        Assert.assertTrue("restored", Setup.isStagingTryNextTrackEnabled());
+
+        // files created before the option existed
+        root.getChild(Xml.OPERATIONS).getChild(Xml.BUILD_OPTIONS).removeAttribute(Xml.STAGING_TRY_NEXT_TRACK);
+        Setup.setStagingTryNextTrackEnabled(false);
+        Setup.load(root);
+        Assert.assertFalse("not in file", Setup.isStagingTryNextTrackEnabled());
+    }
+
+    @Test
     public void testPrefixLength() {
         Setup.setSwitchListFormatSameAsManifest(false);
         

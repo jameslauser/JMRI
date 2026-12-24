@@ -6650,7 +6650,7 @@ public class TrainBuilderTest extends OperationsTestCase {
         BufferedReader in = JUnitOperationsUtil.getBufferedReader(buildReport);
 
         // any changes to the build report could cause this to fail
-        Assert.assertEquals("confirm number of lines in build report", 514, in.lines().count());
+        Assert.assertEquals("confirm number of lines in build report", 512, in.lines().count());
         in.close();
 
         // TODO search and confirm limit message in build report
@@ -22091,6 +22091,60 @@ public class TrainBuilderTest extends OperationsTestCase {
         JUnitOperationsUtil.checkOperationsShutDownTask();
     }
 
+    /**
+     * The waiting car keeps its space when the new car's load has the same or a
+     * lower priority.
+     */
+    @Test
+    public void testAlternatePriorityHeldSameOrHigher() {
+        Train train = tmanager.newTrain("testAlternatePriorityHeldSameOrHigher");
+        setupAlternateTrack(train, 50, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        // waiting car priority, new car priority
+        String[][] priorities = {{CarLoad.PRIORITY_MEDIUM, CarLoad.PRIORITY_MEDIUM},
+                {CarLoad.PRIORITY_HIGH, CarLoad.PRIORITY_HIGH},
+                {CarLoad.PRIORITY_MEDIUM, CarLoad.PRIORITY_LOW},
+                {CarLoad.PRIORITY_HIGH, CarLoad.PRIORITY_LOW},
+                {CarLoad.PRIORITY_HIGH, CarLoad.PRIORITY_MEDIUM}};
+
+        for (String[] priority : priorities) {
+            String message = "waiting " + priority[0] + ", new " + priority[1];
+            setLoadPriority(waiting, priority[0]);
+            setLoadPriority(inbound, priority[1]);
+            Assert.assertTrue("build", new TrainBuilder().build(train));
+            Assert.assertEquals(message, "B Spur", waiting.getDestinationTrackName());
+            Assert.assertEquals(message, "B Alternate", inbound.getDestinationTrackName());
+
+            Assert.assertTrue("reset", train.reset());
+            inbound.setFinalDestination(B);
+            inbound.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        }
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * A new car with a high priority load goes ahead of a waiting car with a
+     * medium priority load.
+     */
+    @Test
+    public void testAlternatePriorityHighOverMedium() {
+        Train train = tmanager.newTrain("testAlternatePriorityHighOverMedium");
+        setupAlternateTrack(train, 50, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+        setLoadPriority(waiting, CarLoad.PRIORITY_MEDIUM);
+        setLoadPriority(inbound, CarLoad.PRIORITY_HIGH);
+
+        Assert.assertTrue("build", new TrainBuilder().build(train));
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+        Assert.assertNull("waiting car not moved", waiting.getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
     private void setLoadPriority(Car car, String priority) {
         CarLoads carLoads = InstanceManager.getDefault(CarLoads.class);
         String name = "Load " + priority;
@@ -22502,6 +22556,7 @@ public class TrainBuilderTest extends OperationsTestCase {
      * in staging.
      */
     private Location setupStagingTracks(Train train) {
+        Setup.setStagingTryNextTrackEnabled(true);
         Location a = lmanager.newLocation("StageA");
         Track track1 = a.addTrack("Track 1", Track.STAGING);
         track1.setLength(500);
@@ -22603,6 +22658,24 @@ public class TrainBuilderTest extends OperationsTestCase {
         engine.setLength("60");
         Assert.assertEquals("place engine", Track.OKAY, engine.setLocation(track.getLocation(), track));
         return engine;
+    }
+
+    /**
+     * The option is disabled by default, the build fails on the 1st track.
+     */
+    @Test
+    public void testStagingTryNextTrackDisabled() throws IOException {
+        Assert.assertFalse("default", Setup.isStagingTryNextTrackEnabled());
+        Train train = tmanager.newTrain("testStagingTryNextTrackDisabled");
+        Location a = setupStagingTracks(train);
+        Setup.setStagingTryNextTrackEnabled(false);
+        JUnitOperationsUtil.createAndPlaceCar("S1", "1", "Flat", "40", a.getTrackByName("Track 1", null), 0);
+        Car box = JUnitOperationsUtil.createAndPlaceCar("S2", "1", "Boxcar", "40",
+                a.getTrackByName("Track 2", null), 0);
+
+        Assert.assertFalse("build", new TrainBuilder().build(train));
+        Assert.assertEquals("only the 1st track", List.of("Track 1"), getStagingFailures(train));
+        Assert.assertNull("other track not used", box.getTrain());
     }
 
     /**

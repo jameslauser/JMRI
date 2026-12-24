@@ -1469,6 +1469,11 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       arrive on. Note that the program will only prompt you if there are two or more tracks
       available in staging that meet the train's requirements.
 
+      <h4 id="TryNextStagingOption">Try Next Staging Track if Build Failure from Staging</h4>
+      This option is disabled by default. When enabled, and a train departing staging fails to build,
+      the program will try to build the train using a different staging track. See <a
+        href="#TryNextStagingTrack">departing staging</a> for more info.
+
       <h4 id="TryNormalMode">Try Normal Mode if Build Failure from Staging</h4>
       When using <a href="#BuildOptions">Aggressive</a> mode to build a train, the program will
       first try and pull cars from all of the train's locations to free up space for cars departing
@@ -1581,8 +1586,11 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       </p>
 
       <p>
-        Cars with a high or medium <a href="#LoadPriority">load priority</a> don't wait. They're sent to
-        the spur whenever it has room, even if other cars are waiting on the alternate track.
+        The <a href="#LoadPriority">load priority</a> of the new car is compared with the load priority
+        of each waiting car. Space is held for waiting cars with the same or a higher priority. A new car
+        with a higher priority goes ahead of waiting cars with a lower priority. For example, a car with a
+        medium priority load is sent to the spur ahead of waiting cars with low priority loads, but not
+        ahead of waiting cars with medium or high priority loads.
       </p>
 
       <p>
@@ -3620,8 +3628,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       </p>
 
       <p id="TryNextStagingTrack">
-        If a train departing staging fails to build, and there's another staging track at the
-        departure location that meets the train's requirements, the program will release the
+        If you select the option <a href="#TryNextStagingOption">Try Next Staging Track if Build
+          Failure from Staging</a>, and a train departing staging fails to build, and there's another
+        staging track at the departure location that meets the train's requirements, the program will release the
         locomotives and cars, and try to build the train using the next available track. The program
         continues until the train is built, or there are no more tracks to try. If none of the tracks
         work, the program reports the build failure for the first track that it tried. The build

@@ -31,7 +31,7 @@ public class TrainBuilder extends TrainBuilderCars {
      * <li>If required, add caboose or car with FRED to train
      * <li>When departing staging find a track matching train requirements
      * <li>All cars and locos on one track must leave staging
-     * <li>If the build fails, try the next available staging track
+     * <li>Optionally try the next available staging track if the build fails
      * <li>Optionally block cars from staging
      * <li>Route cars with home divisions
      * <li>Route cars with custom loads or final destinations.
@@ -116,8 +116,8 @@ public class TrainBuilder extends TrainBuilderCars {
     }
 
     /**
-     * Adds engines and cars to the train. If the train is departing staging and
-     * the build fails, the engines and cars are released, and the next available
+     * Adds engines and cars to the train. If the train is departing staging, the
+     * build fails, and the option to try the next track is enabled, the engines and cars are released, and the next available
      * departure track is tried. If there are no more departure tracks, the train
      * is built again using the first track, so that the build failure is
      * reported for that track.
@@ -170,10 +170,13 @@ public class TrainBuilder extends TrainBuilderCars {
      * from. Must be called before the departure track is cleared.
      *
      * @return true if there's a departure track that hasn't been tried. False if
-     *         not departing staging, or if the user selects the departure track.
+     *         the option is disabled, not departing staging, or if the user selects the
+     *         departure track.
      */
     private boolean isNextDepartureStagingTrackAvailable() {
-        if (getDepartureStagingTrack() == null || Setup.isStagingPromptFromEnabled()) {
+        if (!Setup.isStagingTryNextTrackEnabled() ||
+                getDepartureStagingTrack() == null ||
+                Setup.isStagingPromptFromEnabled()) {
             return false;
         }
         _departStageTracksTried.add(getDepartureStagingTrack());

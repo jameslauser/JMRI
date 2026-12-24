@@ -360,6 +360,9 @@ public class TrainBuilderBase extends TrainCommon {
             if (Setup.isStagingTryNormalBuildEnabled() && getDepartureLocation().isStaging()) {
                 addLine(FIVE, rb.getString("TryNormalStaging"));
             }
+            if (Setup.isStagingTryNextTrackEnabled() && getDepartureLocation().isStaging()) {
+                addLine(FIVE, rb.getString("TryNextStagingTrack"));
+            }
         }
 
         // Car routing options

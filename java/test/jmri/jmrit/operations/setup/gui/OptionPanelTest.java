@@ -53,6 +53,20 @@ public class OptionPanelTest extends OperationsTestCase {
         Assert.assertTrue("option loaded", new OptionPanel().prioritizeAlternateCheckBox.isSelected());
     }
 
+    @Test
+    public void testStagingTryNextTrack() {
+        OptionPanel t = new OptionPanel();
+        Assert.assertFalse("default", t.tryNextStagingTrackCheckBox.isSelected());
+        Assert.assertFalse("no changes", t.isDirty());
+
+        t.tryNextStagingTrackCheckBox.setSelected(true);
+        Assert.assertTrue("option changed", t.isDirty());
+        t.savePreferences();
+        Assert.assertTrue("option saved", Setup.isStagingTryNextTrackEnabled());
+        Assert.assertFalse("changes saved", t.isDirty());
+        Assert.assertTrue("option loaded", new OptionPanel().tryNextStagingTrackCheckBox.isSelected());
+    }
+
     // private static final Logger log = LoggerFactory.getLogger(OptionPanelTest.class);
 
 }

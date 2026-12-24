@@ -134,8 +134,9 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
 
     /**
      * Determines if a track's available space is being held for cars waiting at
-     * the track's alternate. The cars that are waiting have priority over other
-     * cars going to the same track. Only applies to alternate tracks that are
+     * the track's alternate. A car that is waiting has priority over other cars
+     * going to the same track, unless the other car's load has a higher
+     * priority than the waiting car's load. Only applies to alternate tracks that are
      * yards. Space isn't held for a waiting car if there aren't any trains that
      * can move it.
      *
@@ -151,12 +152,12 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
                 track.getAlternateTrack() == null ||
                 !track.getAlternateTrack().isYard() ||
                 track.getAlternateTrack() == car.getTrack() ||
-                !car.getLoadPriority().equals(CarLoad.PRIORITY_LOW) ||
                 !track.isRollingStockAccepted(car).equals(Track.OKAY)) {
             return Track.OKAY;
         }
         int available = getAvailableSpace(track);
         int length = car.getTotalKernelLength();
+        int priority = getLoadPriorityRank(car);
         int held = 0;
         for (Car waiting : InstanceManager.getDefault(CarManager.class).getList(track.getAlternateTrack())) {
             if (waiting.getFinalDestinationTrack() != track ||
@@ -164,6 +165,7 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
                     waiting.isClone() ||
                     waiting.isOutOfService() ||
                     waiting.isLocationUnknown() ||
+                    getLoadPriorityRank(waiting) < priority ||
                     waiting.getKernel() != null && !waiting.isLead()) {
                 continue;
             }
@@ -176,6 +178,17 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
             }
         }
         return Track.OKAY;
+    }
+
+    /*
+     * The higher the number, the higher the priority of the car's load.
+     */
+    private int getLoadPriorityRank(Car car) {
+        String priority = car.getLoadPriority();
+        if (priority.equals(CarLoad.PRIORITY_HIGH)) {
+            return 2;
+        }
+        return priority.equals(CarLoad.PRIORITY_MEDIUM) ? 1 : 0;
     }
 
     /*

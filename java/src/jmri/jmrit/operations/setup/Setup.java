@@ -338,6 +338,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
     private boolean promptFromStaging = false; // prompt user to specify which departure staging track to use
     private boolean promptToStaging = false; // prompt user to specify which arrival staging track to use
     private boolean tryNormalModeStaging = true; // try normal build if route length failure using aggressive
+    private boolean tryNextStagingTrack = false; // try another departure track if build failure from staging
 
     private boolean generateCsvManifest = false; // when true generate csv manifest
     private boolean generateCsvSwitchList = false; // when true generate csv switch list
@@ -504,8 +505,9 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
 
     /**
      * When true, cars waiting at an alternate track have priority over other
-     * cars going to the same final destination track. Only applies to alternate
-     * tracks that are yards.
+     * cars going to the same final destination track, unless the other car's
+     * load has a higher priority. Only applies to alternate tracks that are
+     * yards.
      *
      * @return true if enabled.
      */
@@ -660,6 +662,20 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
 
     public static void setStagingTryNormalBuildEnabled(boolean enabled) {
         getDefault().tryNormalModeStaging = enabled;
+    }
+
+    /**
+     * When true, and a train departing staging fails to build, try building the
+     * train using a different departure track.
+     * 
+     * @return true if enabled.
+     */
+    public static boolean isStagingTryNextTrackEnabled() {
+        return getDefault().tryNextStagingTrack;
+    }
+
+    public static void setStagingTryNextTrackEnabled(boolean enabled) {
+        getDefault().tryNextStagingTrack = enabled;
     }
 
     public static boolean isGenerateCsvManifestEnabled() {
@@ -2248,6 +2264,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
         values.setAttribute(Xml.PROMPT_STAGING_ENABLED, isStagingPromptFromEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.PROMPT_TO_STAGING_ENABLED, isStagingPromptToEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.STAGING_TRY_NORMAL, isStagingTryNormalBuildEnabled() ? Xml.TRUE : Xml.FALSE);
+        values.setAttribute(Xml.STAGING_TRY_NEXT_TRACK, isStagingTryNextTrackEnabled() ? Xml.TRUE : Xml.FALSE);
 
         values.setAttribute(Xml.GENERATE_CSV_MANIFEST, isGenerateCsvManifestEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.GENERATE_CSV_SWITCH_LIST, isGenerateCsvSwitchListEnabled() ? Xml.TRUE : Xml.FALSE);
@@ -3042,6 +3059,11 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
                 String enable = a.getValue();
                 log.debug("stagingTryNormalEnabled: {}", enable);
                 setStagingTryNormalBuildEnabled(enable.equals(Xml.TRUE));
+            }
+            if ((a = operations.getChild(Xml.BUILD_OPTIONS).getAttribute(Xml.STAGING_TRY_NEXT_TRACK)) != null) {
+                String enable = a.getValue();
+                log.debug("stagingTryNextTrackEnabled: {}", enable);
+                setStagingTryNextTrackEnabled(enable.equals(Xml.TRUE));
             }
             if ((a = operations.getChild(Xml.BUILD_OPTIONS).getAttribute(Xml.GENERATE_CSV_MANIFEST)) != null) {
                 String enable = a.getValue();
