@@ -12,6 +12,8 @@ import jmri.jmrit.operations.locations.Location;
 import jmri.jmrit.operations.locations.Track;
 import jmri.jmrit.operations.rollingstock.RollingStock;
 import jmri.jmrit.operations.rollingstock.cars.Car;
+import jmri.jmrit.operations.rollingstock.cars.CarLoad;
+import jmri.jmrit.operations.rollingstock.cars.CarManager;
 import jmri.jmrit.operations.setup.Setup;
 import jmri.jmrit.operations.trains.Train;
 import jmri.jmrit.operations.trains.TrainManager;
@@ -128,6 +130,112 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
         if (track != null && status.startsWith(Track.LENGTH) && !_fullTracks.contains(track)) {
             _fullTracks.add(track);
         }
+    }
+
+    /**
+     * Determines if a track's available space is being held for cars waiting at
+     * the track's alternate. The cars that are waiting have priority over other
+     * cars going to the same track. Only applies to alternate tracks that are
+     * yards. Space isn't held for a waiting car if there aren't any trains that
+     * can move it.
+     *
+     * @param car   the car that wants to use the track
+     * @param track the track, can be null
+     * @return Track.OKAY if the space isn't being held or if the track can't
+     *         accept the car for some other reason, otherwise a status that
+     *         starts with Track.LENGTH.
+     */
+    public String checkSpaceHeld(Car car, Track track) {
+        if (!Setup.isPrioritizeAlternateEnabled() ||
+                track == null ||
+                track.getAlternateTrack() == null ||
+                !track.getAlternateTrack().isYard() ||
+                track.getAlternateTrack() == car.getTrack() ||
+                !car.getLoadPriority().equals(CarLoad.PRIORITY_LOW) ||
+                !track.isRollingStockAccepted(car).equals(Track.OKAY)) {
+            return Track.OKAY;
+        }
+        int available = getAvailableSpace(track);
+        int length = car.getTotalKernelLength();
+        int held = 0;
+        for (Car waiting : InstanceManager.getDefault(CarManager.class).getList(track.getAlternateTrack())) {
+            if (waiting.getFinalDestinationTrack() != track ||
+                    waiting.getDestination() != null ||
+                    waiting.isClone() ||
+                    waiting.isOutOfService() ||
+                    waiting.isLocationUnknown() ||
+                    waiting.getKernel() != null && !waiting.isLead()) {
+                continue;
+            }
+            if (isTrainAvailable(waiting)) {
+                held += waiting.getTotalKernelLength();
+                if (held + length > available) {
+                    return Bundle.getMessage("RouterSpaceHeld", Track.LENGTH, length,
+                            Setup.getLengthUnit().toLowerCase(), available, track.getAlternateTrack().getName());
+                }
+            }
+        }
+        return Track.OKAY;
+    }
+
+    /*
+     * Available track space, includes the space that can be provided by the
+     * other tracks if the track is part of a pool.
+     */
+    private int getAvailableSpace(Track track) {
+        int available = track.getAvailableTrackSpace();
+        if (track.getPool() != null) {
+            for (Track t : track.getPool().getTracks()) {
+                if (t != track) {
+                    available += Math.max(0, Math.min(t.getLength() - t.getPoolMinimumLength(),
+                            t.getLength() - t.getUsedLength() - t.getReserved()));
+                }
+            }
+            available = Math.min(available,
+                    track.getPoolMaximumLength() - track.getUsedLength() - track.getReserved());
+        }
+        return available;
+    }
+
+    /*
+     * Determines if there's a train that can move the car from the alternate
+     * track to its final destination track. When a train is being built, it
+     * could be out of moves or too long. That's temporary, and is reported by
+     * the train's service status.
+     */
+    private boolean isTrainAvailable(Car car) {
+        Car clone = clone(car);
+        for (Train train : trainManager.getTrainsByNameList()) {
+            if (Setup.isOnlyActiveTrainsEnabled() && !train.isBuildEnabled()) {
+                continue;
+            }
+            if (train.isServiceable(clone) || !train.getServiceStatus().equals(Train.NONE)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /*
+     * Cars departing staging can use the space being held if the alternate track
+     * isn't available. A car that is stuck in staging can cause the train's
+     * build to fail.
+     */
+    private boolean isStagingCarUsingHeldSpace(Car car, Car clone) {
+        if (!car.getTrack().isStaging()) {
+            return false;
+        }
+        Track track = clone.getDestinationTrack();
+        Track alternate = track.getAlternateTrack();
+        Car testCar = clone(car);
+        testCar.setDestinationTrack(alternate);
+        if (car.checkDestination(alternate.getLocation(), alternate).equals(Track.OKAY) &&
+                _train.isServiceable(testCar)) {
+            return false;
+        }
+        addLine(Bundle.getMessage("RouterStagingUseHeld", alternate.getName(), car.toString(),
+                track.getLocation().getName(), track.getName()));
+        return true;
     }
 
     /**
@@ -375,11 +483,15 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
         if (car.getRouteDestinationTiming() == null || car.getRouteDestinationTiming().getSequenceNumber() < clone.getRouteDestinationTiming().getSequenceNumber()) {
             car.setRouteDestinationTiming(clone.getRouteDestinationTiming());
         }
-        _status = car.setDestination(clone.getDestination(), clone.getDestinationTrack());
-        if (_status.equals(Track.OKAY)) {
-            return true; // done, car has new destination
+        // cars waiting at the alternate track have priority
+        _status = checkSpaceHeld(car, clone.getDestinationTrack());
+        if (_status.equals(Track.OKAY) || isStagingCarUsingHeldSpace(car, clone)) {
+            _status = car.setDestination(clone.getDestination(), clone.getDestinationTrack());
+            if (_status.equals(Track.OKAY)) {
+                return true; // done, car has new destination
+            }
+            addFullTrack(clone.getDestinationTrack(), _status);
         }
-        addFullTrack(clone.getDestinationTrack(), _status);
         addLine(Bundle.getMessage("RouterCanNotDeliverCar", car.toString(), clone.getDestinationName(),
                 clone.getDestinationTrackName(), _status,
                 (clone.getDestinationTrack() == null ? Bundle.getMessage("RouterDestination")

@@ -234,6 +234,7 @@
 <!ATTLIST router onlyActiveTrains		(true | false ) "false">
 <!ATTLIST router checkCarDestination	(true | false ) "false">
 <!ATTLIST router prioritizeOutbound		(true | false ) "false">
+<!ATTLIST router prioritizeAlternate	(true | false ) "false">
 
 <!ATTLIST manifestFileOptions manifestSave	(true | false ) "false">
 

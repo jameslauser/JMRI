@@ -2071,6 +2071,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
             if ((alternate.isYard() || alternate.isInterchange()) &&
                     car.checkDestination(car.getFinalDestination(), car.getFinalDestinationTrack())
                             .equals(Track.OKAY) &&
+                    router.checkSpaceHeld(car, car.getFinalDestinationTrack()).equals(Track.OKAY) &&
                     checkReserved(getTrain(), car.getRouteDestination(), car, car.getFinalDestinationTrack(), false)
                             .equals(Track.OKAY) &&
                     checkDropTrainDirection(car, car.getRouteDestination(), car.getFinalDestinationTrack()) &&

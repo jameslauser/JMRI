@@ -56,6 +56,8 @@ public class TrainBuilderBase extends TrainCommon {
     private List<RouteLocation> _routeList; // ordered list of locations
     private Location _departLocation; // train departs this location
     private Track _departStageTrack; // departure staging track (null if not staging)
+    // departure staging tracks that have already been tried by this build
+    protected final List<Track> _departStageTracksTried = new ArrayList<>();
     private Location _terminateLocation; // train terminates at this location
     private Track _terminateStageTrack; // terminate staging track (null if not staging)
 
@@ -245,6 +247,29 @@ public class TrainBuilderBase extends TrainCommon {
         }
     }
 
+    /**
+     * Initializes the counters and lists that are modified when placing
+     * engines and cars into the train. Needed when a build starts over using a
+     * different departure track.
+     */
+    protected void initializeBuild() {
+        _numberCars = 0;
+        _completedMoves = 0;
+        _reqNumOfMoves = 0;
+        _lastEngine = null;
+        _secondLeadEngine = null;
+        _thirdLeadEngine = null;
+        _notRoutable.clear();
+        _modifiedLocations.clear();
+        _fullTracksForCar.clear();
+        _blockedCars.clear();
+        _priorityCars.clear();
+        _priorityCarsTried.clear();
+        _priorityCarsFailed.clear();
+        _carOrder.clear();
+        _freeFullTracks = false;
+    }
+
     protected void setUpRoute() throws BuildFailedException {
         if (getTrain().getRoute() == null) {
             throw new BuildFailedException(
@@ -377,6 +402,9 @@ public class TrainBuilderBase extends TrainCommon {
                 Setup.isBuildAggressive() &&
                 !getTrain().isBuildTrainNormalEnabled()) {
             addLine(FIVE, rb.getString("PrioritizeOutbound"));
+        }
+        if (Setup.isPrioritizeAlternateEnabled()) {
+            addLine(FIVE, rb.getString("PrioritizeAlternate"));
         }
     }
 
@@ -2596,6 +2624,26 @@ public class TrainBuilderBase extends TrainCommon {
                     break; // done with this destination
                 }
                 continue;
+            }
+            // cars waiting at the alternate track have priority
+            if (status.equals(Track.OKAY)) {
+                String statusHeld = router.checkSpaceHeld(car, testTrack);
+                if (!statusHeld.equals(Track.OKAY)) {
+                    addLine(SEVEN,
+                            Bundle.getMessage("buildCanNotDropCarBecause", car.toString(),
+                                    testTrack.getTrackTypeName(), testTrack.getLocation().getName(),
+                                    testTrack.getName(), statusHeld));
+                    if (checkForAlternate(car, testTrack)) {
+                        // send car to alternate track
+                        tracks.add(testTrack.getAlternateTrack());
+                        tracks.add(testTrack); // car's final destination
+                        break; // done with this destination
+                    }
+                    // cars departing staging can use the space being held
+                    if (!car.getTrack().isStaging()) {
+                        continue;
+                    }
+                }
             }
             // check for train timing
             if (status.equals(Track.OKAY)) {

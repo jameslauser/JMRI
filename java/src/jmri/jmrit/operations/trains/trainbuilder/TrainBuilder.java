@@ -31,6 +31,7 @@ public class TrainBuilder extends TrainBuilderCars {
      * <li>If required, add caboose or car with FRED to train
      * <li>When departing staging find a track matching train requirements
      * <li>All cars and locos on one track must leave staging
+     * <li>If the build fails, try the next available staging track
      * <li>Optionally block cars from staging
      * <li>Route cars with home divisions
      * <li>Route cars with custom loads or final destinations.
@@ -87,32 +88,7 @@ public class TrainBuilder extends TrainBuilderCars {
         showIfLocalSwitcher(); // show if this train a switcher
         showTrainRequirements(); // show how many engines, caboose, FRED changes
         showTrainServices(); // engine roads, owners, built dates, and types
-        getAndRemoveEnginesFromList(); // get a list of available engines
-        showEnginesByLocation(); // list available engines by location
-        determineIfTrainTerminatesIntoStaging(); // find staging terminus track
-        determineIfTrainDepartsStagingAndAddEngines(); // add engines if staging
-        addEnginesToTrain(); // 1st, 2nd and 3rd engine swaps in a train's route
-        showTrainCarRoads(); // show car roads that this train will service
-        showTrainCabooseRoads(); // show caboose roads that this train will service
-        showTrainCarTypes(); // show car types that this train will service
-        showTrainLoadNames(); // show load names that this train will service
-        createCarList(); // remove unwanted cars
-        adjustCarsInStaging(); // adjust for cars on one staging track
-        showCarsByLocation(); // list available cars by location
-        sortCarsOnFifoLifoTracks(); // sort cars on FIFO or LIFO tracks
-        saveCarFinalDestinations(); // save car's final dest and schedule id
-        addCabooseOrFredToTrain(); // caboose and FRED changes
-        manualBuild(); // adds cars to train based on user's requests
-        removeCaboosesAndCarsWithFred(); // done with cabooses and FRED
-        blockCarsFromStaging(); // block cars from staging
-        showTracksNotQuickService(); // list tracks that aren't using quick service
-        
-        addCarsToTrain(); // finds and adds cars to the train (main routine)
-
-        checkStuckCarsInStaging(); // determine if cars are stuck in staging
-        setTrainBuildStatus(); // show how well the build went
-        checkEngineHP(); // determine if train has appropriate engine HP 
-        checkNumnberOfEnginesNeededHPT(); // check train engine requirements
+        addEnginesAndCarsToTrain(); // when departing staging, can try more than one track
         showCarsNotRoutable(); // list cars that couldn't be routed
         finshBuildReport(); // number of warnings, build time
 
@@ -137,6 +113,115 @@ public class TrainBuilder extends TrainBuilderCars {
 
         log.debug("Done building train ({})", getTrain().getName());
         showWarningMessage();
+    }
+
+    /**
+     * Adds engines and cars to the train. If the train is departing staging and
+     * the build fails, the engines and cars are released, and the next available
+     * departure track is tried. Done when the train builds, or when there are no
+     * more departure tracks available.
+     *
+     * @throws BuildFailedException if the train can't be built
+     */
+    private void addEnginesAndCarsToTrain() throws BuildFailedException {
+        int warnings = _warnings;
+        BuildFailedException failure = null; // the last build failure
+        while (true) {
+            try {
+                addEnginesAndCarsToTrain(failure == null);
+                return; // done, train built
+            } catch (BuildFailedException e) {
+                if (failure != null && getDepartureStagingTrack() == null) {
+                    // the remaining tracks couldn't be used, report why the last
+                    // track failed. All of the cars have been released, so don't
+                    // use the staging exception, it allows the user to remove
+                    // the cars that aren't assigned to the train.
+                    throw new BuildFailedException(failure.getMessage());
+                }
+                if (!isNextDepartureStagingTrackAvailable()) {
+                    throw e;
+                }
+                failure = e;
+                Track failedTrack = getDepartureStagingTrack();
+                addLine(ONE, e.getMessage());
+                addLine(ONE, Bundle.getMessage("buildFailedTryNextTrack", failedTrack.getLocation().getName(),
+                        failedTrack.getName()));
+                addLine(ONE, BLANK_LINE);
+                releaseEnginesAndCars();
+                _warnings = warnings;
+            }
+        }
+    }
+
+    /**
+     * Determines if there's another staging track that the train can depart
+     * from. Must be called before the departure track is cleared.
+     *
+     * @return true if there's a departure track that hasn't been tried. False if
+     *         not departing staging, or if the user selects the departure track.
+     */
+    private boolean isNextDepartureStagingTrackAvailable() {
+        if (getDepartureStagingTrack() == null || Setup.isStagingPromptFromEnabled()) {
+            return false;
+        }
+        _departStageTracksTried.add(getDepartureStagingTrack());
+        for (Track track : getDepartureLocation().getTracksByMoves(Track.STAGING)) {
+            if (!_departStageTracksTried.contains(track) && checkDepartureStagingTrack(track)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Removes the engines and cars from the train, and gets the train ready to
+     * build using a different departure track. The train's staging termination
+     * track doesn't change, unless the train is returning to its departure
+     * track.
+     *
+     * @throws BuildFailedException if there's an issue with the train's route
+     */
+    private void releaseEnginesAndCars() throws BuildFailedException {
+        if (getCarList() != null) {
+            restoreCarsIfDepartingStaging(); // cars could be off the track
+        }
+        getTrain().reset();
+        getTrain().setStatusCode(Train.CODE_BUILDING);
+        getTrain().setLeadEngine(null);
+        setDepartureStagingTrack(null);
+        initializeBuild();
+        showAndInitializeTrainRoute();
+    }
+
+    private void addEnginesAndCarsToTrain(boolean isFirstTry) throws BuildFailedException {
+        getAndRemoveEnginesFromList(); // get a list of available engines
+        showEnginesByLocation(); // list available engines by location
+        if (isFirstTry) {
+            determineIfTrainTerminatesIntoStaging(); // find staging terminus track
+        }
+        determineIfTrainDepartsStagingAndAddEngines(); // add engines if staging
+        addEnginesToTrain(); // 1st, 2nd and 3rd engine swaps in a train's route
+        showTrainCarRoads(); // show car roads that this train will service
+        showTrainCabooseRoads(); // show caboose roads that this train will service
+        showTrainCarTypes(); // show car types that this train will service
+        showTrainLoadNames(); // show load names that this train will service
+        createCarList(); // remove unwanted cars
+        adjustCarsInStaging(); // adjust for cars on one staging track
+        showCarsByLocation(); // list available cars by location
+        sortCarsOnFifoLifoTracks(); // sort cars on FIFO or LIFO tracks
+        saveCarFinalDestinations(); // save car's final dest and schedule id
+        addCabooseOrFredToTrain(); // caboose and FRED changes
+        manualBuild(); // adds cars to train based on user's requests
+        removeCaboosesAndCarsWithFred(); // done with cabooses and FRED
+        blockCarsFromStaging(); // block cars from staging
+        showTracksNotQuickService(); // list tracks that aren't using quick service
+        
+        addCarsToTrain(); // finds and adds cars to the train (main routine)
+
+        checkStuckCarsInStaging(); // determine if cars are stuck in staging
+        setTrainBuildStatus(); // show how well the build went
+        checkEngineHP(); // determine if train has appropriate engine HP 
+        checkNumnberOfEnginesNeededHPT(); // check train engine requirements
     }
 
     /**
@@ -229,6 +314,10 @@ public class TrainBuilder extends TrainBuilderCars {
                 }
             } else {
                 for (Track track : stagingTracks) {
+                    if (_departStageTracksTried.contains(track)) {
+                        addLine(THREE, Bundle.getMessage("buildStagingTrackTried", track.getName()));
+                        continue;
+                    }
                     // is the departure track available?
                     if (!checkDepartureStagingTrack(track)) {
                         addLine(SEVEN,

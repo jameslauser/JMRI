@@ -38,6 +38,21 @@ public class OptionPanelTest extends OperationsTestCase {
         Assert.assertFalse("normal mode", new OptionPanel().prioritizeOutboundCheckBox.isEnabled());
     }
 
+    @Test
+    public void testPrioritizeAlternate() {
+        OptionPanel t = new OptionPanel();
+        Assert.assertFalse("default", t.prioritizeAlternateCheckBox.isSelected());
+        Assert.assertTrue("normal mode", t.prioritizeAlternateCheckBox.isEnabled());
+        Assert.assertFalse("no changes", t.isDirty());
+
+        t.prioritizeAlternateCheckBox.setSelected(true);
+        Assert.assertTrue("option changed", t.isDirty());
+        t.savePreferences();
+        Assert.assertTrue("option saved", Setup.isPrioritizeAlternateEnabled());
+        Assert.assertFalse("changes saved", t.isDirty());
+        Assert.assertTrue("option loaded", new OptionPanel().prioritizeAlternateCheckBox.isSelected());
+    }
+
     // private static final Logger log = LoggerFactory.getLogger(OptionPanelTest.class);
 
 }
