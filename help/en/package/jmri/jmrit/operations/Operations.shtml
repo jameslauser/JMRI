@@ -3623,8 +3623,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         If a train departing staging fails to build, and there's another staging track at the
         departure location that meets the train's requirements, the program will release the
         locomotives and cars, and try to build the train using the next available track. The program
-        continues until the train is built, or there are no more tracks to try. The build report
-        shows why each track failed. The program doesn't try a different track if you've selected the
+        continues until the train is built, or there are no more tracks to try. If none of the tracks
+        work, the program reports the build failure for the first track that it tried. The build
+        report shows why each track failed. The program doesn't try a different track if you've selected the
         option to <a href="#PromptDepartureTrack">prompt for the departure track</a>.
       </p>
 

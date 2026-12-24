@@ -22625,7 +22625,7 @@ public class TrainBuilderTest extends OperationsTestCase {
         Assert.assertFalse("build", new TrainBuilder().build(train));
         Assert.assertTrue("build failed", train.isBuildFailed());
         Assert.assertEquals("status", Train.CODE_BUILD_FAILED, train.getStatusCode());
-        Assert.assertEquals("each track tried once", List.of("Track 1", "Track 2", "Track 3"),
+        Assert.assertEquals("each track tried, 1st track reported", List.of("Track 1", "Track 2", "Track 3", "Track 1"),
                 getStagingFailures(train));
         for (Car car : cmanager.getList()) {
             Assert.assertNull("released " + car, car.getTrain());

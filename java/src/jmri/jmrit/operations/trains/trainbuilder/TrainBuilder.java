@@ -118,37 +118,49 @@ public class TrainBuilder extends TrainBuilderCars {
     /**
      * Adds engines and cars to the train. If the train is departing staging and
      * the build fails, the engines and cars are released, and the next available
-     * departure track is tried. Done when the train builds, or when there are no
-     * more departure tracks available.
+     * departure track is tried. If there are no more departure tracks, the train
+     * is built again using the first track, so that the build failure is
+     * reported for that track.
      *
      * @throws BuildFailedException if the train can't be built
      */
     private void addEnginesAndCarsToTrain() throws BuildFailedException {
         int warnings = _warnings;
-        BuildFailedException failure = null; // the last build failure
+        Track firstTrack = null; // the 1st departure track that failed
+        boolean isFirstTry = true;
+        boolean isLastTry = false;
         while (true) {
             try {
-                addEnginesAndCarsToTrain(failure == null);
+                addEnginesAndCarsToTrain(isFirstTry);
                 return; // done, train built
             } catch (BuildFailedException e) {
-                if (failure != null && getDepartureStagingTrack() == null) {
-                    // the remaining tracks couldn't be used, report why the last
-                    // track failed. All of the cars have been released, so don't
-                    // use the staging exception, it allows the user to remove
-                    // the cars that aren't assigned to the train.
-                    throw new BuildFailedException(failure.getMessage());
-                }
-                if (!isNextDepartureStagingTrackAvailable()) {
+                Track failedTrack = getDepartureStagingTrack();
+                if (isLastTry) {
                     throw e;
                 }
-                failure = e;
-                Track failedTrack = getDepartureStagingTrack();
-                addLine(ONE, e.getMessage());
-                addLine(ONE, Bundle.getMessage("buildFailedTryNextTrack", failedTrack.getLocation().getName(),
-                        failedTrack.getName()));
+                if (isNextDepartureStagingTrackAvailable()) {
+                    addLine(ONE, e.getMessage());
+                    addLine(ONE, Bundle.getMessage("buildFailedTryNextTrack", failedTrack.getLocation().getName(),
+                            failedTrack.getName()));
+                    if (firstTrack == null) {
+                        firstTrack = failedTrack;
+                    }
+                } else if (firstTrack == null) {
+                    throw e; // only one track was tried
+                } else {
+                    addLine(ONE, e.getMessage());
+                    addLine(ONE, Bundle.getMessage("buildFailedAllTracks", firstTrack.getLocation().getName(),
+                            firstTrack.getName()));
+                    // only use the 1st track
+                    _departStageTracksTried.clear();
+                    _departStageTracksTried.addAll(getDepartureLocation().getTracksByMoves(Track.STAGING));
+                    _departStageTracksTried.remove(firstTrack);
+                    isLastTry = true;
+                }
                 addLine(ONE, BLANK_LINE);
                 releaseEnginesAndCars();
                 _warnings = warnings;
+                isFirstTry = false;
             }
         }
     }
