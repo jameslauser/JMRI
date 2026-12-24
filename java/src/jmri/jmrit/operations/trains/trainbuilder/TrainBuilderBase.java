@@ -2735,13 +2735,14 @@ public class TrainBuilderBase extends TrainCommon {
     }
 
     /*
-     * Reports that a track's planned pickups are being ignored because all of
-     * the trains that can pull from the track are built.
+     * Reports that a track's planned pickups aren't being used.
      */
     private void showPlannedPickupsNotUsed(String level, Track track) {
         if (track.getIgnoreUsedLengthPercentage() > Track.IGNORE_0 &&
                 track.getActiveIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
-            addLine(level, Bundle.getMessage("buildPlannedPickupsNotUsed", track.getName(),
+            String key = track.isPlannedPickupsScheduleEnabled() ? "buildPlannedPickupsNotScheduled"
+                    : "buildPlannedPickupsNotUsed";
+            addLine(level, Bundle.getMessage(key, track.getName(),
                     track.getIgnoreUsedLengthPercentage()));
         }
     }

@@ -568,6 +568,17 @@ public class LocationTest extends OperationsTestCase {
         Assert.assertTrue("t2 doesn't service car types", track.isAllPickupTrainsBuilt());
     }
 
+    @Test
+    public void testPlannedPickUpsScheduleSaved() {
+        Location l = InstanceManager.getDefault(LocationManager.class).newLocation("Schedule Location");
+        Track track = l.addTrack("Interchange 1", Track.INTERCHANGE);
+        Assert.assertFalse("default", track.isPlannedPickupsScheduleEnabled());
+        track.setPlannedPickupsScheduleEnabled(true);
+
+        Assert.assertTrue(new Track(track.store(), l).isPlannedPickupsScheduleEnabled());
+        Assert.assertTrue(track.copyTrack("Interchange 2", l).isPlannedPickupsScheduleEnabled());
+    }
+
     private void testPLannedPickUps(Track track) {
         Location l = track.getLocation();
         track.setLength(100);

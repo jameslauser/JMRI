@@ -52,6 +52,7 @@ public class Track extends PropertyChangeSupport {
     protected int _usedLength = 0; // length of track filled by cars and engines
     protected int _usedCloneLength = 0; // length of track filled by clone cars and engines
     protected int _ignoreUsedLengthPercentage = IGNORE_0;
+    protected boolean _plannedPickupsSchedule = false;
     // ignore values 0 - 100%
     public static final int IGNORE_0 = 0;
     public static final int IGNORE_25 = 25;
@@ -276,6 +277,7 @@ public class Track extends PropertyChangeSupport {
         newTrack.setDropIds(getDropIds());
 
         newTrack.setIgnoreUsedLengthPercentage(getIgnoreUsedLengthPercentage());
+        newTrack.setPlannedPickupsScheduleEnabled(isPlannedPickupsScheduleEnabled());
         newTrack.setLength(getLength());
         newTrack.setLoadEmptyEnabled(isLoadEmptyEnabled());
         newTrack.setLoadNames(getLoadNames());
@@ -688,20 +690,73 @@ public class Track extends PropertyChangeSupport {
     }
 
     /**
+     * When enabled, planned pickups is decided by train schedules instead of by
+     * which trains are built.
+     *
+     * @param enabled true to use train schedules
+     */
+    public void setPlannedPickupsScheduleEnabled(boolean enabled) {
+        boolean old = _plannedPickupsSchedule;
+        _plannedPickupsSchedule = enabled;
+        setDirtyAndFirePropertyChange(PLANNED_PICKUPS_CHANGED_PROPERTY, old, enabled);
+    }
+
+    public boolean isPlannedPickupsScheduleEnabled() {
+        return _plannedPickupsSchedule;
+    }
+
+    /*
+     * Determines if a train that hasn't run pulls from this track after the
+     * train being built departs. The train being built can pull from the track
+     * at any time.
+     */
+    private boolean isPickupScheduled(Train building) {
+        for (Train train : InstanceManager.getDefault(TrainManager.class).getList()) {
+            // built trains are accounted for by their pick up times
+            if (train.isBuilt() || isTerminated(train) || !isPickupTrain(train)) {
+                continue;
+            }
+            if (train == building) {
+                return true;
+            }
+            for (RouteLocation rLoc : train.getRoute().getLocationsBySequenceList()) {
+                if (isPickupRouteLocation(train, rLoc) &&
+                        train.getExpectedDepartureTimeInMinutes(rLoc) > building.getDepartTimeMinutes()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isTerminated(Train train) {
+        return train.getStatusCode() == Train.CODE_TERMINATED;
+    }
+
+    /**
      * The planned pickups percentage to use when determining available track
      * space. Planned pickups relies on a train that will be built later to pull
      * rolling stock from this track. Once all of the trains that can pull from
      * this track are built, there aren't any more pulls to plan for, and the
      * used track length is no longer ignored.
+     * <p>
+     * When train schedules are enabled and a train is being built, planned
+     * pickups is only used if a train that hasn't run pulls from this track
+     * after the train being built departs.
      *
-     * @return the percentage of used track length to ignore, 0 if all of the
-     *         trains that can pull from this track are built.
+     * @return the percentage of used track length to ignore
      */
     public int getActiveIgnoreUsedLengthPercentage() {
-        if (getIgnoreUsedLengthPercentage() > IGNORE_0 && isAllPickupTrainsBuilt()) {
+        if (getIgnoreUsedLengthPercentage() == IGNORE_0) {
             return IGNORE_0;
         }
-        return getIgnoreUsedLengthPercentage();
+        if (isPlannedPickupsScheduleEnabled()) {
+            Train building = InstanceManager.getDefault(TrainManager.class).getTrainBuilding();
+            if (building != null) {
+                return isPickupScheduled(building) ? getIgnoreUsedLengthPercentage() : IGNORE_0;
+            }
+        }
+        return isAllPickupTrainsBuilt() ? IGNORE_0 : getIgnoreUsedLengthPercentage();
     }
 
     /**
@@ -715,7 +770,7 @@ public class Track extends PropertyChangeSupport {
         boolean found = false;
         for (Train train : InstanceManager.getDefault(TrainManager.class).getList()) {
             if (isPickupTrain(train)) {
-                if (!train.isBuilt()) {
+                if (!train.isBuilt() && !(isPlannedPickupsScheduleEnabled() && isTerminated(train))) {
                     return false;
                 }
                 found = true;
@@ -1593,17 +1648,20 @@ public class Track extends PropertyChangeSupport {
             return false;
         }
         for (RouteLocation rLoc : route.getLocationsBySequenceList()) {
-            if (rLoc.getName().equals(getLocation().getName()) &&
-                    rLoc.isPickUpAllowed() &&
-                    rLoc.getMaxCarMoves() > 0 &&
-                    !train.isLocationSkipped(rLoc) &&
-                    ((getTrainDirections() & rLoc.getTrainDirection()) != 0 || train.isLocalSwitcher()) &&
-                    ((getLocation().getTrainDirections() & rLoc.getTrainDirection()) != 0 ||
-                            train.isLocalSwitcher())) {
+            if (isPickupRouteLocation(train, rLoc)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean isPickupRouteLocation(Train train, RouteLocation rLoc) {
+        return rLoc.getName().equals(getLocation().getName()) &&
+                rLoc.isPickUpAllowed() &&
+                rLoc.getMaxCarMoves() > 0 &&
+                !train.isLocationSkipped(rLoc) &&
+                ((getTrainDirections() & rLoc.getTrainDirection()) != 0 || train.isLocalSwitcher()) &&
+                ((getLocation().getTrainDirections() & rLoc.getTrainDirection()) != 0 || train.isLocalSwitcher());
     }
 
     /**
@@ -2858,6 +2916,9 @@ public class Track extends PropertyChangeSupport {
                 }
             }
         }
+        if ((a = e.getAttribute(Xml.PLANNED_PICKUPS_SCHEDULE)) != null) {
+            _plannedPickupsSchedule = a.getValue().equals(Xml.TRUE);
+        }
         if ((a = e.getAttribute(Xml.IGNORE_USED_PERCENTAGE)) != null) {
             try {
                 _ignoreUsedLengthPercentage = Integer.parseInt(a.getValue());
@@ -2978,6 +3039,10 @@ public class Track extends PropertyChangeSupport {
                 eLoads.addContent(eLoad);
             }
             e.addContent(eLoads);
+        }
+
+        if (isPlannedPickupsScheduleEnabled()) {
+            e.setAttribute(Xml.PLANNED_PICKUPS_SCHEDULE, Xml.TRUE);
         }
 
         // save list of car loads for this track
