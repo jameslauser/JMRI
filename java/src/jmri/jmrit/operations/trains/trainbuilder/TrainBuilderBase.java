@@ -1386,9 +1386,11 @@ public class TrainBuilderBase extends TrainCommon {
 
     /**
      * Selects cars on a track, one at a time, until enough space would be
-     * freed. The cars are considered in their normal order. The first car that
-     * is long enough to provide the remaining space is selected, if there isn't
-     * one, the first car is selected and the search continues.
+     * freed. Only cars that the train can pick up are considered, in their
+     * normal order. The first car that is long enough to provide the remaining
+     * space is selected, if there isn't one, the first car is selected and the
+     * search continues. Cars on FIFO and LIFO tracks are selected strictly in
+     * order, none are selected past a car that couldn't be moved.
      *
      * @param track  the full track
      * @param length the amount of space needed
@@ -1396,11 +1398,19 @@ public class TrainBuilderBase extends TrainCommon {
      *         needed, null if there aren't enough cars to provide the space
      */
     private List<Car> getCarsToFreeSpace(Track track, int length) {
+        boolean inServiceOrder = !track.getServiceOrder().equals(Track.NORMAL);
         List<Car> available = new ArrayList<>();
         for (Car car : getCarList()) {
-            if (car.getTrack() == track && !_priorityCars.contains(car) && !_priorityCarsFailed.contains(car)) {
-                available.add(car);
+            if (car.getTrack() != track || _priorityCars.contains(car)) {
+                continue;
             }
+            if (_priorityCarsFailed.contains(car) || !isPickUpPossible(car)) {
+                if (inServiceOrder) {
+                    break; // can't bypass this car
+                }
+                continue;
+            }
+            available.add(car);
         }
         List<Car> cars = new ArrayList<>();
         while (length > 0) {
@@ -1408,10 +1418,12 @@ public class TrainBuilderBase extends TrainCommon {
                 return null;
             }
             Car selected = available.get(0);
-            for (Car car : available) {
-                if (getCarOrKernelLength(car) >= length) {
-                    selected = car;
-                    break;
+            if (!inServiceOrder) {
+                for (Car car : available) {
+                    if (getCarOrKernelLength(car) >= length) {
+                        selected = car;
+                        break;
+                    }
                 }
             }
             available.remove(selected);
@@ -1419,6 +1431,22 @@ public class TrainBuilderBase extends TrainCommon {
             length -= getCarOrKernelLength(selected);
         }
         return cars;
+    }
+
+    /*
+     * Determines if the train's route has a location where the car can be
+     * picked up. A local move is allowed when pick ups are disabled.
+     */
+    private boolean isPickUpPossible(Car car) {
+        for (RouteLocation rl : getRouteList()) {
+            if (car.getLocationName().equals(rl.getName()) &&
+                    rl.getMaxCarMoves() > 0 &&
+                    !getTrain().isLocationSkipped(rl) &&
+                    (rl.isPickUpAllowed() || car.getSplitFinalDestinationName().equals(rl.getSplitName()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

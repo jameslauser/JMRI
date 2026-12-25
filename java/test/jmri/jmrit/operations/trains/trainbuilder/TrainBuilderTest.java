@@ -22161,6 +22161,118 @@ public class TrainBuilderTest extends OperationsTestCase {
         JUnitOperationsUtil.checkOperationsShutDownTask();
     }
 
+    /*
+     * Flats can only go to the spurs at B and C, both full. The train can't
+     * pick up at B, but can free up space at C.
+     */
+    private void fullTrackPickUpNotAllowed(boolean withFullSpurAtB) {
+        Train train = tmanager.newTrain("testFullTrackPriorityPickUpNotAllowed");
+        Setup.setBuildAggressive(true);
+        Setup.setNumberPasses(2);
+        Setup.setPrioritizeOutboundEnabled(true);
+        Setup.setForwardToYardEnabled(false);
+
+        A = lmanager.newLocation("RevA");
+        A.addTrack("A Yard", Track.YARD).setLength(1000);
+        B = lmanager.newLocation("RevB");
+        Track spurB = null;
+        if (withFullSpurAtB) {
+            spurB = B.addTrack("B Spur", Track.SPUR);
+            spurB.setLength(50);
+        }
+        C = lmanager.newLocation("RevC");
+        Track spurC = C.addTrack("C Spur", Track.SPUR);
+        spurC.setLength(50);
+        Track yardC = C.addTrack("C Yard", Track.YARD);
+        yardC.setLength(1000);
+        yardC.deleteTypeName("Flat");
+        Location D = lmanager.newLocation("RevD");
+        Track yardD = D.addTrack("D Yard", Track.YARD);
+        yardD.setLength(1000);
+        yardD.deleteTypeName("Flat");
+
+        Route route = rmanager.newRoute("Full Track No Pick Up");
+        rA = route.addLocation(A);
+        rA.setMaxCarMoves(4);
+        rB = route.addLocation(B);
+        rB.setMaxCarMoves(4);
+        rB.setPickUpAllowed(false);
+        rC = route.addLocation(C);
+        rC.setMaxCarMoves(4);
+        route.addLocation(D).setMaxCarMoves(20);
+        train.setRoute(route);
+
+        if (withFullSpurAtB) {
+            JUnitOperationsUtil.createAndPlaceCar("BS", "1", "Boxcar", "40", spurB, 100);
+        }
+        for (int i = 1; i < 11; i++) {
+            JUnitOperationsUtil.createAndPlaceCar("CY", Integer.toString(i), "Boxcar", "40", yardC, i);
+        }
+        Car spurCarC = JUnitOperationsUtil.createAndPlaceCar("CS", "1", "Boxcar", "40", spurC, 100);
+        Car inbound = JUnitOperationsUtil.createAndPlaceCar("IN", "1", "Flat", "40",
+                A.getTrackByName("A Yard", null), 0);
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("C spur car pulled", train, spurCarC.getTrain());
+        Assert.assertEquals("flat delivered", "C Spur", inbound.getDestinationTrackName());
+    }
+
+    @Test
+    public void testFullTrackPriorityPickUpNotAllowedControl() {
+        fullTrackPickUpNotAllowed(false);
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    @Test
+    public void testFullTrackPriorityPickUpNotAllowed() {
+        fullTrackPickUpNotAllowed(true);
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /*
+     * The newer car on a FIFO track can't leave before the older car, both are
+     * pulled to make room for the inbound car.
+     */
+    private void fullTrackFifo(boolean prioritize) {
+        Train train = tmanager.newTrain("testFullTrackPriorityFifo");
+        List<Car> spurCars = setupFullTrack(train, 108, 40, 60);
+        Setup.setPrioritizeOutboundEnabled(prioritize);
+        // spurs don't have a service order, use an interchange track
+        Track interchange = B.getTrackByName("B Spur", null);
+        interchange.setTrackType(Track.INTERCHANGE);
+        interchange.setServiceOrder(Track.FIFO);
+        Assert.assertEquals("service order", Track.FIFO, interchange.getServiceOrder());
+        spurCars.get(0).setLastDate(java.time.LocalDateTime.now().minusDays(2)); // oldest
+        spurCars.get(1).setLastDate(java.time.LocalDateTime.now().minusDays(1));
+        Car inbound = createInboundCar("1", "60", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        if (prioritize) {
+            Assert.assertEquals("older car pulled", train, spurCars.get(0).getTrain());
+            Assert.assertEquals("newer car pulled", train, spurCars.get(1).getTrain());
+            Assert.assertEquals("inbound car delivered", "B Spur", inbound.getDestinationTrackName());
+        }
+        if (spurCars.get(1).getTrain() != null) {
+            Assert.assertNotNull("newer car pulled, older car left behind", spurCars.get(0).getTrain());
+        }
+    }
+
+    @Test
+    public void testFullTrackPriorityFifoControl() {
+        fullTrackFifo(false);
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    @Test
+    public void testFullTrackPriorityFifo() {
+        fullTrackFifo(true);
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
     /**
      * Uses the full track route, FullA -> FullB -> FullC, and adds an alternate
      * track to the spur at FullB.

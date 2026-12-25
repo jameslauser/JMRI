@@ -1569,7 +1569,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       selected using the normal order, but a car that is too short can be passed over for a longer
       one. If a selected car can't be moved, a different car can be tried on the next pass. Cars
       aren't selected on the last pass, so three or more <a href="#BuildOptions">passes</a> are
-      needed for the program to try a different car.
+      needed for the program to try a different car. On FIFO and LIFO tracks, cars are only selected
+      in the track's service order, so a car that can't be moved prevents the cars behind it from
+      being selected.
 
       <h4 id="PrioritizeAlternate">Prioritize cars waiting on alternate tracks over inbound cars</h4>
       This option is disabled by default. Normally a car can be sent to a spur as soon as there's
