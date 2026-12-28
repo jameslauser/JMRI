@@ -508,7 +508,7 @@
     <h3>OperationsPro</h3>
         <a id="Operations" name="Operations"></a>
         <ul>
-            <li></li>
+            <li>New build option, "Prioritize outbound loads to free up space", pulls cars from full tracks first when building trains in Aggressive or On Time mode.</li>
         </ul>
 
    <h3>Panel Editor</h3>
