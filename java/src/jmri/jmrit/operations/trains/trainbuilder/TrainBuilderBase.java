@@ -375,7 +375,8 @@ public class TrainBuilderBase extends TrainCommon {
         // only used when performing a multiple pass build
         if (Setup.isPrioritizeOutboundEnabled() &&
                 Setup.isBuildAggressive() &&
-                !getTrain().isBuildTrainNormalEnabled()) {
+                !getTrain().isBuildTrainNormalEnabled() &&
+                Setup.getNumberPasses() > 1) {
             addLine(FIVE, rb.getString("PrioritizeOutbound"));
         }
     }
@@ -1297,6 +1298,14 @@ public class TrainBuilderBase extends TrainCommon {
     }
 
     /**
+     * @param car the car
+     * @return true if the car is to be pulled first to free up track space
+     */
+    protected boolean isPriorityCar(Car car) {
+        return _priorityCars.contains(car);
+    }
+
+    /**
      * The car was added to the train, it no longer needs track space or
      * priority.
      *
@@ -1330,8 +1339,16 @@ public class TrainBuilderBase extends TrainCommon {
                 blocked.remove(car);
                 continue; // can't free up enough space, try the next track
             }
+            // if the blocked car also has priority, it keeps it, and the cars
+            // that make room for it are pulled ahead of it
+            _priorityCarsTried.remove(car);
+            int index = _priorityCars.indexOf(car);
             for (Car priorityCar : cars) {
-                _priorityCars.add(priorityCar);
+                if (index < 0) {
+                    _priorityCars.add(priorityCar);
+                } else {
+                    _priorityCars.add(index++, priorityCar);
+                }
                 addLine(FIVE, Bundle.getMessage("buildCarPriorityFullTrack", priorityCar.toString(),
                         track.getTrackTypeName(), track.getLocation().getName(), track.getName(),
                         priorityCar.getTotalKernelLength(), Setup.getLengthUnit().toLowerCase(), car.toString()));
@@ -1395,14 +1412,18 @@ public class TrainBuilderBase extends TrainCommon {
 
     /*
      * Determines if the train's route has a location where the car can be
-     * picked up. A local move is allowed when pick ups are disabled.
+     * picked up. A local move is allowed when pick ups are disabled. Only local
+     * moves are possible where the train terminates.
      */
     private boolean isPickUpPossible(Car car) {
         for (RouteLocation rl : getRouteList()) {
+            boolean isLocalMove = car.getSplitFinalDestinationName().equals(rl.getSplitName());
+            boolean isTerminus = rl == getTrain().getTrainTerminatesRouteLocation() && !getTrain().isLocalSwitcher();
             if (car.getLocationName().equals(rl.getName()) &&
                     rl.getMaxCarMoves() > 0 &&
                     !getTrain().isLocationSkipped(rl) &&
-                    (rl.isPickUpAllowed() || car.getSplitFinalDestinationName().equals(rl.getSplitName()))) {
+                    (rl.isPickUpAllowed() || isLocalMove) &&
+                    (!isTerminus || isLocalMove && rl.isLocalMovesAllowed())) {
                 return true;
             }
         }

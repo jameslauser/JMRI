@@ -559,7 +559,7 @@ public class TrainBuilderCars extends TrainBuilderEngines {
             addLine(SEVEN, Bundle.getMessage("buildCarOnAlternateTrack", car.toString(),
                     car.getTrack().getTrackTypeName(), car.getLocationName(), car.getTrackName(),
                     car.getFinalDestinationName(), car.getFinalDestinationTrackName()));
-            if (Setup.isBuildAggressive() && !isSecondPass && _completedMoves != 0) {
+            if (Setup.isBuildAggressive() && !isSecondPass && _completedMoves != 0 && !isPriorityCar(car)) {
                 addLine(SEVEN, BLANK_LINE);
                 return;
             }
