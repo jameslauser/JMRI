@@ -362,6 +362,9 @@ public class TrainBuilderBase extends TrainCommon {
                 addLine(FIVE, Bundle.getMessage("CheckCarDestination"));
             }
         }
+        if (Setup.isPrioritizeAlternateEnabled()) {
+            addLine(FIVE, rb.getString("PrioritizeAlternate"));
+        }
     }
 
     /*
@@ -2415,6 +2418,26 @@ public class TrainBuilderBase extends TrainCommon {
                     break; // done with this destination
                 }
                 continue;
+            }
+            // cars waiting at the alternate track have priority
+            if (status.equals(Track.OKAY)) {
+                String statusHeld = router.checkSpaceHeld(car, testTrack);
+                if (!statusHeld.equals(Track.OKAY)) {
+                    addLine(SEVEN,
+                            Bundle.getMessage("buildCanNotDropCarBecause", car.toString(),
+                                    testTrack.getTrackTypeName(), testTrack.getLocation().getName(),
+                                    testTrack.getName(), statusHeld));
+                    if (checkForAlternate(car, testTrack)) {
+                        // send car to alternate track
+                        tracks.add(testTrack.getAlternateTrack());
+                        tracks.add(testTrack); // car's final destination
+                        break; // done with this destination
+                    }
+                    // cars departing staging can use the space being held
+                    if (!car.getTrack().isStaging()) {
+                        continue;
+                    }
+                }
             }
             // check for train timing
             if (status.equals(Track.OKAY)) {

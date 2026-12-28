@@ -2,6 +2,7 @@ package jmri.jmrit.operations.trains.trainbuilder;
 
 import java.io.*;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 
@@ -21689,6 +21690,543 @@ public class TrainBuilderTest extends OperationsTestCase {
         // car's load should NoBags
         Assert.assertEquals("load", "NoBags", c3.getLoadName());
         Assert.assertEquals("load", "NoBags", c6.getLoadName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Route FullA -> FullB -> FullC. The spur at FullB is full. FullB also has
+     * yard cars that have fewer moves than the cars on the spur, and are
+     * therefore normally pulled first.
+     *
+     * @param lengths the lengths of the cars on the spur, the first car has the
+     *                fewest moves. Couplers add 4 feet to each car.
+     * @return the cars on the spur
+     */
+    private List<Car> setupFullTrack(Train train, int spurLength, int... lengths) {
+        Setup.setBuildAggressive(true);
+        Setup.setNumberPasses(2);
+        // the spur is the only track at B available to the inbound cars
+        Setup.setForwardToYardEnabled(false);
+
+        A = lmanager.newLocation("FullA");
+        A.addTrack("A Yard", Track.YARD).setLength(1000);
+        B = lmanager.newLocation("FullB");
+        Track spur = B.addTrack("B Spur", Track.SPUR);
+        spur.setLength(spurLength);
+        // confirm that a full track supersedes track priority
+        spur.setTrackPriority(Track.PRIORITY_LOW);
+        Track yard = B.addTrack("B Yard", Track.YARD);
+        yard.setLength(1000);
+        yard.deleteTypeName("Flat");
+        C = lmanager.newLocation("FullC");
+        C.addTrack("C Yard", Track.YARD).setLength(1000);
+
+        Route route = rmanager.newRoute("Full Track");
+        rA = route.addLocation(A);
+        rA.setMaxCarMoves(4);
+        rB = route.addLocation(B);
+        rB.setMaxCarMoves(4); // two moves on the first pass
+        rC = route.addLocation(C);
+        rC.setMaxCarMoves(20);
+        train.setRoute(route);
+
+        for (int i = 1; i < 11; i++) {
+            JUnitOperationsUtil.createAndPlaceCar("BY", Integer.toString(i), "Boxcar", "40", yard, i);
+        }
+        List<Car> cars = new ArrayList<>();
+        for (int i = 0; i < lengths.length; i++) {
+            cars.add(JUnitOperationsUtil.createAndPlaceCar("BS", Integer.toString(i), "Boxcar",
+                    Integer.toString(lengths[i]), spur, 100 + i));
+        }
+        return cars;
+    }
+
+    private Car createInboundCar(String number, String length, Location location, String trackName) {
+        Car car = JUnitOperationsUtil.createAndPlaceCar("IN", number, "Boxcar", length,
+                location.getTrackByName(trackName, null), 0);
+        car.setFinalDestination(B);
+        car.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        return car;
+    }
+
+    /**
+     * Uses the full track route, FullA -> FullB -> FullC, and adds an alternate
+     * track to the spur at FullB.
+     */
+    private Track setupAlternateTrack(Train train, int spurLength, int alternateLength, int... lengths) {
+        setupFullTrack(train, spurLength, lengths);
+        Setup.setPrioritizeAlternateEnabled(true);
+        Track alternate = B.addTrack("B Alternate", Track.YARD);
+        alternate.setLength(alternateLength);
+        B.getTrackByName("B Spur", null).setAlternateTrack(alternate);
+        return alternate;
+    }
+
+    /**
+     * The car waiting at the alternate gets the spur, the new car goes to the
+     * alternate.
+     */
+    @Test
+    public void testAlternatePriority() {
+        Train train = tmanager.newTrain("testAlternatePriority");
+        setupAlternateTrack(train, 50, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+        Assert.assertEquals("inbound car final destination", "B Spur", inbound.getFinalDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * A new car with a higher priority load than the waiting car isn't sent to
+     * the alternate when the spur has room.
+     */
+    @Test
+    public void testAlternatePriorityHigherLoadPriority() {
+        Train train = tmanager.newTrain("testAlternatePriorityHigherLoadPriority");
+        setupAlternateTrack(train, 50, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        // waiting car priority, new car priority
+        String[][] priorities = {{CarLoad.PRIORITY_LOW, CarLoad.PRIORITY_MEDIUM},
+                {CarLoad.PRIORITY_LOW, CarLoad.PRIORITY_HIGH},
+                {CarLoad.PRIORITY_MEDIUM, CarLoad.PRIORITY_HIGH}};
+
+        for (String[] priority : priorities) {
+            String message = "waiting " + priority[0] + ", new " + priority[1];
+            setLoadPriority(waiting, priority[0]);
+            setLoadPriority(inbound, priority[1]);
+            Assert.assertTrue("build", new TrainBuilder().build(train));
+            Assert.assertEquals(message, "B Spur", inbound.getDestinationTrackName());
+            Assert.assertNull(message, waiting.getTrain());
+
+            Assert.assertTrue("reset", train.reset());
+            inbound.setFinalDestination(B);
+            inbound.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        }
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The waiting car keeps its space when the new car's load has the same or a
+     * lower priority.
+     */
+    @Test
+    public void testAlternatePriorityHeldSameOrHigher() {
+        Train train = tmanager.newTrain("testAlternatePriorityHeldSameOrHigher");
+        setupAlternateTrack(train, 50, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        // waiting car priority, new car priority
+        String[][] priorities = {{CarLoad.PRIORITY_MEDIUM, CarLoad.PRIORITY_MEDIUM},
+                {CarLoad.PRIORITY_HIGH, CarLoad.PRIORITY_HIGH},
+                {CarLoad.PRIORITY_MEDIUM, CarLoad.PRIORITY_LOW},
+                {CarLoad.PRIORITY_HIGH, CarLoad.PRIORITY_LOW},
+                {CarLoad.PRIORITY_HIGH, CarLoad.PRIORITY_MEDIUM}};
+
+        for (String[] priority : priorities) {
+            String message = "waiting " + priority[0] + ", new " + priority[1];
+            setLoadPriority(waiting, priority[0]);
+            setLoadPriority(inbound, priority[1]);
+            Assert.assertTrue("build", new TrainBuilder().build(train));
+            Assert.assertEquals(message, "B Spur", waiting.getDestinationTrackName());
+            Assert.assertEquals(message, "B Alternate", inbound.getDestinationTrackName());
+
+            Assert.assertTrue("reset", train.reset());
+            inbound.setFinalDestination(B);
+            inbound.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        }
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    private void setLoadPriority(Car car, String priority) {
+        CarLoads carLoads = InstanceManager.getDefault(CarLoads.class);
+        String name = "Load " + priority;
+        carLoads.addName(car.getTypeName(), name);
+        carLoads.setPriority(car.getTypeName(), name, priority);
+        car.setLoadName(name);
+    }
+
+    /**
+     * The option is disabled by default, the new car takes the space.
+     */
+    @Test
+    public void testAlternatePriorityDisabled() {
+        Train train = tmanager.newTrain("testAlternatePriorityDisabled");
+        Assert.assertFalse("default", Setup.isPrioritizeAlternateEnabled());
+        setupAlternateTrack(train, 50, 200);
+        Setup.setPrioritizeAlternateEnabled(false);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("waiting car not moved", waiting.getTrain());
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Space is only held when the alternate track is a yard.
+     */
+    @Test
+    public void testAlternatePriorityNotYard() {
+        Train train = tmanager.newTrain("testAlternatePriorityNotYard");
+        Track alternate = setupAlternateTrack(train, 50, 200);
+        createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        for (String type : new String[]{Track.INTERCHANGE, Track.SPUR}) {
+            alternate.setTrackType(type);
+            new TrainBuilder().build(train);
+            Assert.assertTrue("train built", train.isBuilt());
+            Assert.assertEquals("inbound car, alternate is " + type, "B Spur", inbound.getDestinationTrackName());
+
+            Assert.assertTrue("reset", train.reset());
+            inbound.setFinalDestination(B);
+            inbound.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        }
+
+        // same cars, but now the alternate is a yard
+        alternate.setTrackType(Track.YARD);
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+        Assert.assertEquals("inbound car, alternate is a yard", "B Alternate", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Also works when building in normal mode.
+     */
+    @Test
+    public void testAlternatePriorityNormalMode() {
+        Train train = tmanager.newTrain("testAlternatePriorityNormalMode");
+        setupAlternateTrack(train, 50, 200);
+        Setup.setBuildAggressive(false);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * There is room at the spur for both cars.
+     */
+    @Test
+    public void testAlternatePriorityRoomForBoth() {
+        Train train = tmanager.newTrain("testAlternatePriorityRoomForBoth");
+        setupAlternateTrack(train, 88, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The alternate is full, the new car has to wait for the second pass.
+     */
+    @Test
+    public void testAlternatePriorityAlternateFull() {
+        Train train = tmanager.newTrain("testAlternatePriorityAlternateFull");
+        setupAlternateTrack(train, 50, 50);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The alternate is full and there is only one pass, the new car isn't moved.
+     */
+    @Test
+    public void testAlternatePriorityAlternateFullSinglePass() {
+        Train train = tmanager.newTrain("testAlternatePriorityAlternateFullSinglePass");
+        setupAlternateTrack(train, 50, 50);
+        Setup.setNumberPasses(1);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+        Assert.assertNull("inbound car not moved", inbound.getTrain());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Space isn't held if there are no trains that can move the waiting car.
+     */
+    @Test
+    public void testAlternatePriorityNoTrain() {
+        Train train = tmanager.newTrain("testAlternatePriorityNoTrain");
+        setupAlternateTrack(train, 50, 200);
+        rB.setLocalMovesAllowed(false);
+        createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Space is held if a different train can move the waiting car.
+     */
+    @Test
+    public void testAlternatePriorityOtherTrain() {
+        Train train = tmanager.newTrain("testAlternatePriorityOtherTrain");
+        setupAlternateTrack(train, 50, 200);
+        rB.setLocalMovesAllowed(false);
+        Train switcher = tmanager.newTrain("Switcher");
+        Route route = rmanager.newRoute("Switcher");
+        route.addLocation(B);
+        switcher.setRoute(route);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("waiting car not moved", waiting.getTrain());
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The waiting car is too long for the available space. The shorter new car
+     * would fit, but the space is held, even after the cars at B are processed.
+     */
+    @Test
+    public void testAlternatePriorityLongCar() {
+        Train train = tmanager.newTrain("testAlternatePriorityLongCar");
+        setupAlternateTrack(train, 100, 200, 40);
+        Car waiting = createInboundCar("1", "80", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("waiting car doesn't fit", waiting.getTrain());
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * A new car is already going to the alternate when a car is pulled from the
+     * spur. B then runs out of moves, so the waiting car can't use the space, and
+     * neither can the new car.
+     */
+    @Test
+    public void testAlternatePriorityRedirect() {
+        Train train = tmanager.newTrain("testAlternatePriorityRedirect");
+        setupAlternateTrack(train, 50, 200, 40);
+        // pull the spur car first
+        B.getTrackByName("B Spur", null).setTrackPriority(Track.PRIORITY_HIGH);
+        Setup.setNumberPasses(1);
+        rB.setMaxCarMoves(2); // one set out and one pull
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("spur car pulled", train, cmanager.getByRoadAndNumber("BS", "0").getTrain());
+        Assert.assertNull("waiting car not moved", waiting.getTrain());
+        Assert.assertEquals("moves at B", 2, rB.getCarMoves());
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Cars at a shared alternate that are going to a different spur are ignored.
+     */
+    @Test
+    public void testAlternatePrioritySharedAlternate() {
+        Train train = tmanager.newTrain("testAlternatePrioritySharedAlternate");
+        Track alternate = setupAlternateTrack(train, 50, 200);
+        Track spur2 = B.addTrack("B Spur 2", Track.SPUR);
+        spur2.setLength(50);
+        spur2.setAlternateTrack(alternate);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        waiting.setFinalDestinationTrack(spur2);
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur 2", waiting.getDestinationTrackName());
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * Space is held for all of the cars in a kernel, and each car is only
+     * counted once.
+     */
+    @Test
+    public void testAlternatePriorityKernel() {
+        Train train = tmanager.newTrain("testAlternatePriorityKernel");
+        // room for three cars, 44 feet each
+        setupAlternateTrack(train, 132, 200);
+        Car waiting1 = createInboundCar("1", "40", B, "B Alternate");
+        Car waiting2 = createInboundCar("2", "40", B, "B Alternate");
+        Kernel kernel = InstanceManager.getDefault(KernelManager.class).newKernel("Waiting");
+        waiting1.setKernel(kernel);
+        waiting2.setKernel(kernel);
+        Car inbound1 = createInboundCar("3", "40", A, "A Yard");
+        Car inbound2 = createInboundCar("4", "40", A, "A Yard");
+        inbound2.setMoves(10); // last
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car 1", "B Spur", waiting1.getDestinationTrackName());
+        Assert.assertEquals("waiting car 2", "B Spur", waiting2.getDestinationTrackName());
+        Assert.assertEquals("inbound car 1", "B Spur", inbound1.getDestinationTrackName());
+        Assert.assertEquals("inbound car 2", "B Alternate", inbound2.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The new car doesn't have a final destination, the program finds the spur.
+     */
+    @Test
+    public void testAlternatePriorityNoFinalDestination() {
+        Train train = tmanager.newTrain("testAlternatePriorityNoFinalDestination");
+        setupAlternateTrack(train, 50, 200);
+        C.getTrackByName("C Yard", null).deleteTypeName("Flat");
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = JUnitOperationsUtil.createAndPlaceCar("IN", "2", "Flat", "40",
+                A.getTrackByName("A Yard", null), 0);
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+        Assert.assertEquals("inbound car final destination", "B Spur", inbound.getFinalDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * A car departing staging uses the alternate if there's room.
+     */
+    @Test
+    public void testAlternatePriorityStaging() {
+        Train train = tmanager.newTrain("testAlternatePriorityStaging");
+        setupAlternateTrack(train, 50, 200);
+        // cars depart staging on the last pass in aggressive mode
+        Setup.setBuildAggressive(false);
+        A.deleteTrack(A.getTrackByName("A Yard", null));
+        A.addTrack("A Staging", Track.STAGING).setLength(1000);
+        createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Staging");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("inbound car", "B Alternate", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * A car departing staging can't be left behind, so it can use the space being
+     * held when the alternate is full.
+     */
+    @Test
+    public void testAlternatePriorityStagingAlternateFull() {
+        Train train = tmanager.newTrain("testAlternatePriorityStagingAlternateFull");
+        setupAlternateTrack(train, 50, 50);
+        // cars depart staging on the last pass in aggressive mode
+        Setup.setBuildAggressive(false);
+        A.deleteTrack(A.getTrackByName("A Yard", null));
+        A.addTrack("A Staging", Track.STAGING).setLength(1000);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", A, "A Staging");
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertNull("waiting car not moved", waiting.getTrain());
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * The new car needs two trains. The first hop isn't affected by the space
+     * being held, the last hop is.
+     */
+    @Test
+    public void testAlternatePriorityTwoTrains() {
+        Train train = tmanager.newTrain("testAlternatePriorityTwoTrains");
+        setupAlternateTrack(train, 50, 200);
+        A.addTrack("A Interchange", Track.INTERCHANGE).setLength(1000);
+        Location d = lmanager.newLocation("FullD");
+        d.addTrack("D Yard", Track.YARD).setLength(1000);
+        Route route = rmanager.newRoute("First hop");
+        route.addLocation(d);
+        route.addLocation(A);
+        Train firstTrain = tmanager.newTrain("FirstTrain");
+        firstTrain.setRoute(route);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = createInboundCar("2", "40", d, "D Yard");
+
+        new TrainBuilder().build(firstTrain);
+        Assert.assertEquals("first hop", "A Interchange", inbound.getDestinationTrackName());
+        firstTrain.move();
+        firstTrain.move();
+        Assert.assertEquals("at interchange", "A Interchange", inbound.getTrackName());
+
+        new TrainBuilder().build(train);
+        Assert.assertTrue("train built", train.isBuilt());
+
+        Assert.assertEquals("waiting car", "B Spur", waiting.getDestinationTrackName());
+        Assert.assertEquals("last hop", "B Alternate", inbound.getDestinationTrackName());
 
         JUnitOperationsUtil.checkOperationsShutDownTask();
     }

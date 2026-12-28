@@ -2,6 +2,7 @@ package jmri.jmrit.operations.setup;
 
 import jmri.jmrit.operations.OperationsTestCase;
 
+import org.jdom2.Element;
 import org.junit.Assert;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,25 @@ public class SetupTest extends OperationsTestCase {
         Assert.assertNotNull("exists",t);
     }
     
+    @Test
+    public void testPrioritizeAlternate() {
+        Assert.assertFalse("default", Setup.isPrioritizeAlternateEnabled());
+
+        // confirm that the option is saved and restored
+        Setup.setPrioritizeAlternateEnabled(true);
+        Element root = new Element("operations-config");
+        root.addContent(Setup.store());
+        Setup.setPrioritizeAlternateEnabled(false);
+        Setup.load(root);
+        Assert.assertTrue("restored", Setup.isPrioritizeAlternateEnabled());
+
+        // files created before the option existed
+        root.getChild(Xml.OPERATIONS).getChild(Xml.ROUTER).removeAttribute(Xml.PRIORITIZE_ALTERNATE);
+        Setup.setPrioritizeAlternateEnabled(false);
+        Setup.load(root);
+        Assert.assertFalse("not in file", Setup.isPrioritizeAlternateEnabled());
+    }
+
     @Test
     public void testPrefixLength() {
         Setup.setSwitchListFormatSameAsManifest(false);
