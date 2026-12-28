@@ -1555,6 +1555,35 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       only use this feature if you needed to hard sort your cars by the car's next destination and
       final destination to specific C/I tracks.
 
+      <h4 id="PrioritizeAlternate">Prioritize cars waiting on alternate tracks over inbound cars</h4>
+      This option is disabled by default. Normally a car can be sent to a spur as soon as there's
+      space, even if other cars are already waiting for that spur on its <a
+        href="#AlternateTrack">alternate track</a>. When enabled, the program holds space at the spur
+      for the cars that are waiting. A new car is only sent to the spur if there's also room for all
+      of the waiting cars, otherwise the spur is considered to be full and the new car is sent to the
+      alternate track. If the alternate track is also full, the car can be sent to a yard, or remains
+      where it is.
+
+      <p>
+        This option only applies when the alternate track is a <a href="#Yards">yard</a>. It has no
+        effect if the alternate is a classification/interchange track or a spur.
+      </p>
+
+      <p>
+        The <a href="#LoadPriority">load priority</a> of the new car is compared with the load priority
+        of each waiting car. Space is held for waiting cars with the same or a higher priority. A new car
+        with a higher priority goes ahead of waiting cars with a lower priority. For example, a car with a
+        medium priority load is sent to the spur ahead of waiting cars with low priority loads, but not
+        ahead of waiting cars with medium or high priority loads.
+      </p>
+
+      <p>
+        Space isn't held if none of your trains are able to move the waiting car from the alternate
+        track to the spur. A car departing staging can use the space being held if there's no room for
+        it on the alternate track. This option works with all of the <a href="#BuildOptions">build
+          options</a>.
+      </p>
+
       <h3 id="LoggingOptions">Logging Options</h3>
       If you want the OperationsPro&trade; to log your locomotive, car, or train movements to a
       file, select the appropriate checkboxes. The program will create a new directory called
@@ -4077,6 +4106,11 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         determined by the length of the spur and the alternate track. So if the spur could hold 6
         cars, and the alternate track 5, then the program would allow a maximum of 11 cars to be
         sent to the spur.</p>
+
+      <p>
+        See <a href="#PrioritizeAlternate">Prioritize cars waiting on alternate tracks over inbound
+          cars</a> for an option that holds space at the spur for the cars on the alternate track.
+      </p>
 
       <p>
         You can see all "inbound" or en route cars by using the sort by "FD" or <a

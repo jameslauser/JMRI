@@ -70,6 +70,9 @@ public class TrainBuilderBase extends TrainCommon {
     Hashtable<String, Integer> _numOfBlocks; // Number of blocks of cars
                                              // departing staging.
     List<Car> _notRoutable = new ArrayList<>(); // cars that couldn't be routed
+    // a car departing staging only uses held track space as a last resort
+    boolean _useHeldSpace = false;
+    boolean _isHeldSpaceSkipped = false;
     List<Location> _modifiedLocations = new ArrayList<>(); // modified locations
     int _warnings = 0; // the number of warnings in the build report
 
@@ -361,6 +364,9 @@ public class TrainBuilderBase extends TrainCommon {
             if (Setup.isCheckCarDestinationEnabled()) {
                 addLine(FIVE, Bundle.getMessage("CheckCarDestination"));
             }
+        }
+        if (Setup.isPrioritizeAlternateEnabled()) {
+            addLine(FIVE, rb.getString("PrioritizeAlternate"));
         }
     }
 
@@ -2416,6 +2422,27 @@ public class TrainBuilderBase extends TrainCommon {
                 }
                 continue;
             }
+            // cars waiting at the alternate track have priority
+            if (status.equals(Track.OKAY)) {
+                String statusHeld = router.checkSpaceHeld(car, testTrack);
+                if (!statusHeld.equals(Track.OKAY)) {
+                    addLine(SEVEN,
+                            Bundle.getMessage("buildCanNotDropCarBecause", car.toString(),
+                                    testTrack.getTrackTypeName(), testTrack.getLocation().getName(),
+                                    testTrack.getName(), statusHeld));
+                    if (checkForAlternate(car, testTrack, "buildTrackHeldHasAlternate")) {
+                        // send car to alternate track
+                        tracks.add(testTrack.getAlternateTrack());
+                        tracks.add(testTrack); // car's final destination
+                        break; // done with this destination
+                    }
+                    // cars departing staging can use the space being held
+                    if (!car.getTrack().isStaging() || !_useHeldSpace) {
+                        _isHeldSpaceSkipped = car.getTrack().isStaging();
+                        continue;
+                    }
+                }
+            }
             // check for train timing
             if (status.equals(Track.OKAY)) {
                 status = checkReserved(getTrain(), rld, car, testTrack, true);
@@ -2451,11 +2478,15 @@ public class TrainBuilderBase extends TrainCommon {
      * @return true if track has an alternate and can be used
      */
     protected boolean checkForAlternate(Car car, Track track) {
+        return checkForAlternate(car, track, "buildTrackFullHasAlternate");
+    }
+
+    private boolean checkForAlternate(Car car, Track track, String messageKey) {
         if (track.getAlternateTrack() != null &&
                 car.getTrack() != track.getAlternateTrack() &&
                 checkTrainCanDrop(car, track.getAlternateTrack())) {
             addLine(SEVEN,
-                    Bundle.getMessage("buildTrackFullHasAlternate", track.getLocation().getName(),
+                    Bundle.getMessage(messageKey, track.getLocation().getName(),
                             track.getName(), track.getAlternateTrack().getName()));
             String status = car.checkDestination(track.getLocation(), track.getAlternateTrack());
             if (status.equals(Track.OKAY)) {
