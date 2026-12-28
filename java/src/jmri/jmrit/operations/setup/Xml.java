@@ -84,6 +84,7 @@ public class Xml {
     protected static final String FORWARD_TO_YARD = "forwardToYard"; // NOI18N
     protected static final String ONLY_ACTIVE_TRAINS = "onlyActiveTrains"; // NOI18N
     protected static final String CHECK_CAR_DESTINATION = "checkCarDestination"; // NOI18N
+    protected static final String PRIORITIZE_OUTBOUND = "prioritizeOutbound"; // NOI18N
 
     protected static final String LOGGER = "logger"; // NOI18N
     protected static final String CAR_LOGGER = "carLogger"; // NOI18N
