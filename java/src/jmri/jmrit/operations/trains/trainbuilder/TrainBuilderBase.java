@@ -70,6 +70,21 @@ public class TrainBuilderBase extends TrainCommon {
     Hashtable<String, Integer> _numOfBlocks; // Number of blocks of cars
                                              // departing staging.
     List<Car> _notRoutable = new ArrayList<>(); // cars that couldn't be routed
+    // departure staging tracks that have already been tried by this build
+    List<Track> _departStageTracksTried = new ArrayList<>();
+    // tracks that didn't have space for the car being processed
+    private final List<Track> _fullTracksForCar = new ArrayList<>();
+    // cars waiting for space on a full track
+    private final Map<Track, Set<Car>> _blockedCars = new HashMap<>();
+    // cars to be pulled first in order to free up space on a full track
+    private final List<Car> _priorityCars = new ArrayList<>();
+    private final Set<Car> _priorityCarsTried = new HashSet<>(); // tried this pass
+    private final Set<Car> _priorityCarsFailed = new HashSet<>(); // tried on an earlier pass
+    private final Map<Car, Integer> _carOrder = new HashMap<>(); // normal car order
+    boolean _freeFullTracks = false; // true when there's another build pass
+    // a car departing staging only uses held track space as a last resort
+    boolean _useHeldSpace = false;
+    boolean _isHeldSpaceSkipped = false;
     List<Location> _modifiedLocations = new ArrayList<>(); // modified locations
     int _warnings = 0; // the number of warnings in the build report
 
@@ -235,6 +250,28 @@ public class TrainBuilderBase extends TrainCommon {
         }
     }
 
+    /**
+     * Resets the counters and lists modified when placing engines and cars into
+     * the train, so the build can start over.
+     */
+    protected void initializeBuild() {
+        _numberCars = 0;
+        _completedMoves = 0;
+        _reqNumOfMoves = 0;
+        _lastEngine = null;
+        _secondLeadEngine = null;
+        _thirdLeadEngine = null;
+        _notRoutable.clear();
+        _modifiedLocations.clear();
+        _fullTracksForCar.clear();
+        _blockedCars.clear();
+        _priorityCars.clear();
+        _priorityCarsTried.clear();
+        _priorityCarsFailed.clear();
+        _carOrder.clear();
+        _freeFullTracks = false;
+    }
+
     protected void setUpRoute() throws BuildFailedException {
         if (getTrain().getRoute() == null) {
             throw new BuildFailedException(
@@ -325,6 +362,9 @@ public class TrainBuilderBase extends TrainCommon {
             if (Setup.isStagingTryNormalBuildEnabled() && getDepartureLocation().isStaging()) {
                 addLine(FIVE, rb.getString("TryNormalStaging"));
             }
+            if (Setup.isStagingTryNextTrackEnabled() && getDepartureLocation().isStaging()) {
+                addLine(FIVE, rb.getString("TryNextStagingTrack"));
+            }
         }
 
         // Car routing options
@@ -361,6 +401,16 @@ public class TrainBuilderBase extends TrainCommon {
             if (Setup.isCheckCarDestinationEnabled()) {
                 addLine(FIVE, Bundle.getMessage("CheckCarDestination"));
             }
+        }
+        // only used when performing a multiple pass build
+        if (Setup.isPrioritizeOutboundEnabled() &&
+                Setup.isBuildAggressive() &&
+                !getTrain().isBuildTrainNormalEnabled() &&
+                Setup.getNumberPasses() > 1) {
+            addLine(FIVE, rb.getString("PrioritizeOutbound"));
+        }
+        if (Setup.isPrioritizeAlternateEnabled()) {
+            addLine(FIVE, rb.getString("PrioritizeAlternate"));
         }
     }
 
@@ -1224,6 +1274,205 @@ public class TrainBuilderBase extends TrainCommon {
     }
 
     /**
+     * Remember that a track didn't have space for the car being processed.
+     *
+     * @param track the track that is full
+     */
+    protected void addFullTrackForCar(Track track) {
+        if (!_fullTracksForCar.contains(track)) {
+            _fullTracksForCar.add(track);
+        }
+    }
+
+    /**
+     * Called at the start of each pass. Priority cars that were tried but not
+     * moved lose their priority and aren't selected again.
+     */
+    protected void initializePriorityCars() {
+        if (_carOrder.isEmpty()) {
+            // remember the normal order of the cars
+            for (Car car : getCarList()) {
+                _carOrder.put(car, _carOrder.size());
+            }
+        }
+        _priorityCars.retainAll(getCarList());
+        _priorityCarsTried.retainAll(_priorityCars);
+        _priorityCarsFailed.addAll(_priorityCarsTried);
+        _priorityCars.removeAll(_priorityCarsTried);
+        _priorityCarsTried.clear();
+        // only need to track blocked cars that are waiting on a priority car
+        _blockedCars.keySet().removeIf(track -> getPriorityCarsLength(track) == 0);
+    }
+
+    /**
+     * Places the priority cars at a location first, the other cars are in their
+     * normal order.
+     *
+     * @param location the location being serviced by the train
+     * @param start    index of the first car in the car list that can be moved
+     */
+    protected void sortPriorityCars(Location location, int start) {
+        getCarList().subList(start, getCarList().size()).sort(Comparator.comparingInt((Car car) -> {
+            int index = car.getLocation() == location ? _priorityCars.indexOf(car) : -1;
+            return index < 0 ? Integer.MAX_VALUE : index;
+        }).thenComparingInt(car -> _carOrder.getOrDefault(car, -1)));
+    }
+
+    /**
+     * The car is about to be processed by the train.
+     *
+     * @param car the car
+     */
+    protected void startCar(Car car) {
+        _fullTracksForCar.clear();
+        if (_priorityCars.contains(car)) {
+            _priorityCarsTried.add(car);
+        }
+    }
+
+    /**
+     * @param car the car
+     * @return true if the car is to be pulled first to free up track space
+     */
+    protected boolean isPriorityCar(Car car) {
+        return _priorityCars.contains(car);
+    }
+
+    /**
+     * The car was added to the train, it no longer needs track space or
+     * priority.
+     *
+     * @param car the car
+     */
+    protected void carAddedToTrain(Car car) {
+        _priorityCars.remove(car);
+        _blockedCars.values().forEach(cars -> cars.remove(car));
+    }
+
+    /**
+     * The car wasn't added to the train. If a track was full, give priority to
+     * just enough cars on that track to make room for all of the cars waiting
+     * for it. The first full track that can provide the space is used.
+     *
+     * @param car      the car that was blocked
+     * @param location the location being serviced by the train
+     */
+    protected void carBlocked(Car car, Location location) {
+        for (Track track : _fullTracksForCar) {
+            Set<Car> blocked = _blockedCars.computeIfAbsent(track, k -> new LinkedHashSet<>());
+            blocked.add(car);
+            int needed = blocked.stream().mapToInt(Car::getTotalKernelLength).sum();
+            List<Car> cars = null;
+            // pulling cars doesn't help if the set outs alone would fill the track
+            if (needed <= track.getLength() - track.getReservedLengthSetouts()) {
+                cars = getCarsToFreeSpace(track,
+                        needed - track.getAvailableTrackSpace() - getPriorityCarsLength(track));
+            }
+            if (cars == null) {
+                blocked.remove(car);
+                continue; // can't free up enough space, try the next track
+            }
+            // if the blocked car also has priority, it keeps it, and the cars
+            // that make room for it are pulled ahead of it
+            _priorityCarsTried.remove(car);
+            int index = _priorityCars.indexOf(car);
+            for (Car priorityCar : cars) {
+                if (index < 0) {
+                    _priorityCars.add(priorityCar);
+                } else {
+                    _priorityCars.add(index++, priorityCar);
+                }
+                addLine(FIVE, Bundle.getMessage("buildCarPriorityFullTrack", priorityCar.toString(),
+                        track.getTrackTypeName(), track.getLocation().getName(), track.getName(),
+                        priorityCar.getTotalKernelLength(), Setup.getLengthUnit().toLowerCase(), car.toString()));
+            }
+            if (!cars.isEmpty()) {
+                addLine(FIVE, BLANK_LINE);
+                if (track.getLocation() == location) {
+                    // the priority cars are next
+                    sortPriorityCars(location, _carIndex + 1);
+                }
+            }
+            return;
+        }
+    }
+
+    /**
+     * Selects cars on a track in their normal order, preferring one long enough
+     * to provide the remaining space. FIFO and LIFO tracks are selected
+     * strictly in order.
+     *
+     * @param track  the full track
+     * @param length the amount of space needed
+     * @return the cars to give priority, empty if no additional cars are
+     *         needed, null if there aren't enough cars to provide the space
+     */
+    private List<Car> getCarsToFreeSpace(Track track, int length) {
+        boolean inServiceOrder = !track.getServiceOrder().equals(Track.NORMAL);
+        List<Car> available = new ArrayList<>();
+        for (Car car : getCarList()) {
+            if (car.getTrack() != track || _priorityCars.contains(car)) {
+                continue;
+            }
+            if (_priorityCarsFailed.contains(car) || !isPickUpPossible(car)) {
+                if (inServiceOrder) {
+                    break; // can't bypass this car
+                }
+                continue;
+            }
+            available.add(car);
+        }
+        List<Car> cars = new ArrayList<>();
+        while (length > 0) {
+            if (available.isEmpty()) {
+                return null;
+            }
+            Car selected = available.get(0);
+            if (!inServiceOrder) {
+                for (Car car : available) {
+                    if (car.getTotalKernelLength() >= length) {
+                        selected = car;
+                        break;
+                    }
+                }
+            }
+            available.remove(selected);
+            cars.add(selected);
+            length -= selected.getTotalKernelLength();
+        }
+        return cars;
+    }
+
+    /*
+     * Determines if the train's route has a location where the car can be
+     * picked up. A local move is allowed when pick ups are disabled. Only local
+     * moves are possible where the train terminates.
+     */
+    private boolean isPickUpPossible(Car car) {
+        for (RouteLocation rl : getRouteList()) {
+            boolean isLocalMove = car.getSplitFinalDestinationName().equals(rl.getSplitName());
+            boolean isTerminus = rl == getTrain().getTrainTerminatesRouteLocation() && !getTrain().isLocalSwitcher();
+            if (car.getLocationName().equals(rl.getName()) &&
+                    rl.getMaxCarMoves() > 0 &&
+                    !getTrain().isLocationSkipped(rl) &&
+                    (rl.isPickUpAllowed() || isLocalMove) &&
+                    (!isTerminus || isLocalMove && rl.isLocalMovesAllowed())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /*
+     * The space the track's priority cars would free up, not including cars
+     * already assigned to the train.
+     */
+    private int getPriorityCarsLength(Track track) {
+        return _priorityCars.stream().filter(car -> car.getTrack() == track)
+                .mapToInt(Car::getTotalKernelLength).sum();
+    }
+
+    /**
      * Verifies that all cars in the kernel have the same departure track. Also
      * checks to see if the kernel has a lead car and the lead car is in
      * service.
@@ -2071,7 +2320,8 @@ public class TrainBuilderBase extends TrainCommon {
             addLine(FIVE,
                     Bundle.getMessage("buildStagingTrackOccupied", terminateStageTrack.getName(),
                             terminateStageTrack.getNumberEngines(), terminateStageTrack.getNumberCars()));
-            if (terminateStageTrack.getIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
+            if (terminateStageTrack.getActiveIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
+                showPlannedPickupsNotUsed(FIVE, terminateStageTrack);
                 return false;
             } else {
                 addLine(FIVE,
@@ -2383,7 +2633,8 @@ public class TrainBuilderBase extends TrainCommon {
                 continue;
             }
             // report if track has planned pickups
-            if (testTrack.getIgnoreUsedLengthPercentage() > Track.IGNORE_0) {
+            showPlannedPickupsNotUsed(SEVEN, testTrack);
+            if (testTrack.getActiveIgnoreUsedLengthPercentage() > Track.IGNORE_0) {
                 addLine(SEVEN,
                         Bundle.getMessage("buildTrackHasPlannedPickups", testTrack.getName(),
                                 testTrack.getIgnoreUsedLengthPercentage(), testTrack.getLength(),
@@ -2405,6 +2656,7 @@ public class TrainBuilderBase extends TrainCommon {
             }
             // check to see if alternate track is available if track full
             if (status.startsWith(Track.LENGTH)) {
+                addFullTrackForCar(testTrack);
                 addLine(SEVEN,
                         Bundle.getMessage("buildCanNotDropCarBecause", car.toString(), testTrack.getTrackTypeName(),
                                 testTrack.getLocation().getName(), testTrack.getName(), status));
@@ -2415,6 +2667,27 @@ public class TrainBuilderBase extends TrainCommon {
                     break; // done with this destination
                 }
                 continue;
+            }
+            // cars waiting at the alternate track have priority
+            if (status.equals(Track.OKAY)) {
+                String statusHeld = router.checkSpaceHeld(car, testTrack);
+                if (!statusHeld.equals(Track.OKAY)) {
+                    addLine(SEVEN,
+                            Bundle.getMessage("buildCanNotDropCarBecause", car.toString(),
+                                    testTrack.getTrackTypeName(), testTrack.getLocation().getName(),
+                                    testTrack.getName(), statusHeld));
+                    if (checkForAlternate(car, testTrack, "buildTrackHeldHasAlternate")) {
+                        // send car to alternate track
+                        tracks.add(testTrack.getAlternateTrack());
+                        tracks.add(testTrack); // car's final destination
+                        break; // done with this destination
+                    }
+                    // cars departing staging can use the space being held
+                    if (!car.getTrack().isStaging() || !_useHeldSpace) {
+                        _isHeldSpaceSkipped = car.getTrack().isStaging();
+                        continue;
+                    }
+                }
             }
             // check for train timing
             if (status.equals(Track.OKAY)) {
@@ -2451,11 +2724,15 @@ public class TrainBuilderBase extends TrainCommon {
      * @return true if track has an alternate and can be used
      */
     protected boolean checkForAlternate(Car car, Track track) {
+        return checkForAlternate(car, track, "buildTrackFullHasAlternate");
+    }
+
+    private boolean checkForAlternate(Car car, Track track, String messageKey) {
         if (track.getAlternateTrack() != null &&
                 car.getTrack() != track.getAlternateTrack() &&
                 checkTrainCanDrop(car, track.getAlternateTrack())) {
             addLine(SEVEN,
-                    Bundle.getMessage("buildTrackFullHasAlternate", track.getLocation().getName(),
+                    Bundle.getMessage(messageKey, track.getLocation().getName(),
                             track.getName(), track.getAlternateTrack().getName()));
             String status = car.checkDestination(track.getLocation(), track.getAlternateTrack());
             if (status.equals(Track.OKAY)) {
@@ -2498,6 +2775,17 @@ public class TrainBuilderBase extends TrainCommon {
             }
         }
         return rld;
+    }
+
+    /*
+     * Reports that a track's planned pickups aren't being used.
+     */
+    private void showPlannedPickupsNotUsed(String level, Track track) {
+        if (track.getIgnoreUsedLengthPercentage() > Track.IGNORE_0 &&
+                track.getActiveIgnoreUsedLengthPercentage() == Track.IGNORE_0) {
+            addLine(level, Bundle.getMessage("buildPlannedPickupsNotScheduled", track.getName(),
+                    track.getIgnoreUsedLengthPercentage()));
+        }
     }
 
     /*

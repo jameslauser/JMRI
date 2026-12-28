@@ -508,7 +508,11 @@
     <h3>OperationsPro</h3>
         <a id="Operations" name="Operations"></a>
         <ul>
-            <li></li>
+            <li>Planned pick ups has a new option, "Use train schedules", so that it's only used while a train is scheduled to pull cars after the train being built departs.</li>
+            <li>New build option, "Prioritize outbound loads to free up space", pulls cars from full tracks first when building trains in Aggressive or On Time mode.</li>
+            <li>New build option, "Prioritize cars waiting on alternate tracks over inbound cars", holds spur space for the cars waiting on the spur's alternate track, when the alternate is a yard.</li>
+            <li>New build option, "Try Next Staging Track if Build Failure from Staging".</li>
+            <li>When "Sort by Track" and "Print Headers" are selected, manifests and switch lists in the standard format now list all of the pick ups at a location before the set outs and local moves. If "Group Local Moves" is also selected, local moves and set outs are kept grouped. Each group is sorted by track.</li>
         </ul>
 
    <h3>Panel Editor</h3>

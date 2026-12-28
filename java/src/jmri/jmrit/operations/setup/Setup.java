@@ -315,6 +315,8 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
     private boolean forwardToYardEnabled = true; // when true forward car to yard if track is full
     private boolean onlyActiveTrains = false; // when true only active trains are used for routing
     private boolean checkCarDestination = false; // when true check car's track for valid destination
+    private boolean prioritizeOutbound = false; // when true pull cars from full tracks first if space is needed
+    private boolean prioritizeAlternate = false; // when true hold track space for cars waiting at the alternate track
 
     private boolean carLogger = false; // when true car logger is enabled
     private boolean engineLogger = false; // when true engine logger is enabled
@@ -336,6 +338,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
     private boolean promptFromStaging = false; // prompt user to specify which departure staging track to use
     private boolean promptToStaging = false; // prompt user to specify which arrival staging track to use
     private boolean tryNormalModeStaging = true; // try normal build if route length failure using aggressive
+    private boolean tryNextStagingTrack = false; // try another departure track if build failure from staging
 
     private boolean generateCsvManifest = false; // when true generate csv manifest
     private boolean generateCsvSwitchList = false; // when true generate csv switch list
@@ -486,6 +489,36 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
         getDefault().forwardToYardEnabled = enabled;
     }
 
+    /**
+     * When true, and performing a multiple pass build, cars on a full track are
+     * given priority if pulling them frees up the space needed by another car.
+     * 
+     * @return true if enabled.
+     */
+    public static boolean isPrioritizeOutboundEnabled() {
+        return getDefault().prioritizeOutbound;
+    }
+
+    public static void setPrioritizeOutboundEnabled(boolean enabled) {
+        getDefault().prioritizeOutbound = enabled;
+    }
+
+    /**
+     * When true, cars waiting at an alternate track have priority over other
+     * cars going to the same final destination track, unless the other car's
+     * load has a higher priority. Only applies to alternate tracks that are
+     * yards.
+     *
+     * @return true if enabled.
+     */
+    public static boolean isPrioritizeAlternateEnabled() {
+        return getDefault().prioritizeAlternate;
+    }
+
+    public static void setPrioritizeAlternateEnabled(boolean enabled) {
+        getDefault().prioritizeAlternate = enabled;
+    }
+
     public static boolean isOnlyActiveTrainsEnabled() {
         return getDefault().onlyActiveTrains;
     }
@@ -629,6 +662,20 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
 
     public static void setStagingTryNormalBuildEnabled(boolean enabled) {
         getDefault().tryNormalModeStaging = enabled;
+    }
+
+    /**
+     * When true, and a train departing staging fails to build, try building the
+     * train using a different departure track.
+     * 
+     * @return true if enabled.
+     */
+    public static boolean isStagingTryNextTrackEnabled() {
+        return getDefault().tryNextStagingTrack;
+    }
+
+    public static void setStagingTryNextTrackEnabled(boolean enabled) {
+        getDefault().tryNextStagingTrack = enabled;
     }
 
     public static boolean isGenerateCsvManifestEnabled() {
@@ -2217,6 +2264,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
         values.setAttribute(Xml.PROMPT_STAGING_ENABLED, isStagingPromptFromEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.PROMPT_TO_STAGING_ENABLED, isStagingPromptToEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.STAGING_TRY_NORMAL, isStagingTryNormalBuildEnabled() ? Xml.TRUE : Xml.FALSE);
+        values.setAttribute(Xml.STAGING_TRY_NEXT_TRACK, isStagingTryNextTrackEnabled() ? Xml.TRUE : Xml.FALSE);
 
         values.setAttribute(Xml.GENERATE_CSV_MANIFEST, isGenerateCsvManifestEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.GENERATE_CSV_SWITCH_LIST, isGenerateCsvSwitchListEnabled() ? Xml.TRUE : Xml.FALSE);
@@ -2237,6 +2285,8 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
         values.setAttribute(Xml.FORWARD_TO_YARD, isForwardToYardEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.ONLY_ACTIVE_TRAINS, isOnlyActiveTrainsEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.CHECK_CAR_DESTINATION, isCheckCarDestinationEnabled() ? Xml.TRUE : Xml.FALSE);
+        values.setAttribute(Xml.PRIORITIZE_OUTBOUND, isPrioritizeOutboundEnabled() ? Xml.TRUE : Xml.FALSE);
+        values.setAttribute(Xml.PRIORITIZE_ALTERNATE, isPrioritizeAlternateEnabled() ? Xml.TRUE : Xml.FALSE);
 
         // new format for logger options
         e.addContent(values = new Element(Xml.LOGGER));
@@ -3010,6 +3060,11 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
                 log.debug("stagingTryNormalEnabled: {}", enable);
                 setStagingTryNormalBuildEnabled(enable.equals(Xml.TRUE));
             }
+            if ((a = operations.getChild(Xml.BUILD_OPTIONS).getAttribute(Xml.STAGING_TRY_NEXT_TRACK)) != null) {
+                String enable = a.getValue();
+                log.debug("stagingTryNextTrackEnabled: {}", enable);
+                setStagingTryNextTrackEnabled(enable.equals(Xml.TRUE));
+            }
             if ((a = operations.getChild(Xml.BUILD_OPTIONS).getAttribute(Xml.GENERATE_CSV_MANIFEST)) != null) {
                 String enable = a.getValue();
                 log.debug("generateCvsManifest: {}", enable);
@@ -3088,6 +3143,16 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
                 String enable = a.getValue();
                 log.debug("checkCarDestination: {}", enable);
                 setCheckCarDestinationEnabled(enable.equals(Xml.TRUE));
+            }
+            if ((a = operations.getChild(Xml.ROUTER).getAttribute(Xml.PRIORITIZE_OUTBOUND)) != null) {
+                String enable = a.getValue();
+                log.debug("prioritizeOutbound: {}", enable);
+                setPrioritizeOutboundEnabled(enable.equals(Xml.TRUE));
+            }
+            if ((a = operations.getChild(Xml.ROUTER).getAttribute(Xml.PRIORITIZE_ALTERNATE)) != null) {
+                String enable = a.getValue();
+                log.debug("prioritizeAlternate: {}", enable);
+                setPrioritizeAlternateEnabled(enable.equals(Xml.TRUE));
             }
         } else if (operations.getChild(Xml.SETTINGS) != null) {
             // the next four items are for backwards compatibility

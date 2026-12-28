@@ -35,6 +35,8 @@ public class OptionPanel extends OperationsPreferencesPanel {
     JCheckBox routerStagingCheckBox = new JCheckBox(Bundle.getMessage("EnableCarRoutingStaging"));
     JCheckBox routerAllTrainsBox = new JCheckBox(Bundle.getMessage("AllTrains"));
     JCheckBox routerRestrictBox = new JCheckBox(Bundle.getMessage("EnableTrackDestinationRestrictions"));
+    JCheckBox prioritizeOutboundCheckBox = new JCheckBox(Bundle.getMessage("PrioritizeOutbound"));
+    JCheckBox prioritizeAlternateCheckBox = new JCheckBox(Bundle.getMessage("PrioritizeAlternate"));
 
     JCheckBox valueCheckBox = new JCheckBox(Bundle.getMessage("EnableValue"));
     JCheckBox rfidCheckBox = new JCheckBox(Bundle.getMessage("EnableRfid"));
@@ -52,6 +54,7 @@ public class OptionPanel extends OperationsPreferencesPanel {
     JCheckBox promptFromTrackStagingCheckBox = new JCheckBox(Bundle.getMessage("PromptFromStaging"));
     JCheckBox promptToTrackStagingCheckBox = new JCheckBox(Bundle.getMessage("PromptToStaging"));
     JCheckBox tryNormalStagingCheckBox = new JCheckBox(Bundle.getMessage("TryNormalStaging"));
+    JCheckBox tryNextStagingTrackCheckBox = new JCheckBox(Bundle.getMessage("TryNextStagingTrack"));
 
     JCheckBox generateCvsManifestCheckBox = new JCheckBox(Bundle.getMessage("GenerateCsvManifest"));
     JCheckBox generateCvsSwitchListCheckBox = new JCheckBox(Bundle.getMessage("GenerateCsvSwitchList"));
@@ -80,12 +83,15 @@ public class OptionPanel extends OperationsPreferencesPanel {
         promptToTrackStagingCheckBox.setSelected(Setup.isStagingPromptToEnabled());
         promptFromTrackStagingCheckBox.setSelected(Setup.isStagingPromptFromEnabled());
         tryNormalStagingCheckBox.setSelected(Setup.isStagingTryNormalBuildEnabled());
+        tryNextStagingTrackCheckBox.setSelected(Setup.isStagingTryNextTrackEnabled());
         // router
         routerCheckBox.setSelected(Setup.isCarRoutingEnabled());
         routerYardCheckBox.setSelected(Setup.isCarRoutingViaYardsEnabled());
         routerStagingCheckBox.setSelected(Setup.isCarRoutingViaStagingEnabled());
         routerAllTrainsBox.setSelected(!Setup.isOnlyActiveTrainsEnabled());
         routerRestrictBox.setSelected(Setup.isCheckCarDestinationEnabled());
+        prioritizeOutboundCheckBox.setSelected(Setup.isPrioritizeOutboundEnabled());
+        prioritizeAlternateCheckBox.setSelected(Setup.isPrioritizeAlternateEnabled());
         // logging options
         carLoggerCheckBox.setSelected(Setup.isCarLoggerEnabled());
         engineLoggerCheckBox.setSelected(Setup.isEngineLoggerEnabled());
@@ -169,6 +175,7 @@ public class OptionPanel extends OperationsPreferencesPanel {
         addItemLeft(pStaging, promptFromTrackStagingCheckBox, 1, 7);
         addItemLeft(pStaging, promptToTrackStagingCheckBox, 1, 8);
         addItemLeft(pStaging, tryNormalStagingCheckBox, 1, 9);
+        addItemLeft(pStaging, tryNextStagingTrackCheckBox, 1, 10);
 
         // Router panel
         JPanel pRouter = new JPanel();
@@ -179,6 +186,8 @@ public class OptionPanel extends OperationsPreferencesPanel {
         addItemLeft(pRouter, routerStagingCheckBox, 1, 2);
         addItemLeft(pRouter, routerAllTrainsBox, 1, 3);
         addItemLeft(pRouter, routerRestrictBox, 1, 4);
+        addItemLeft(pRouter, prioritizeOutboundCheckBox, 1, 5);
+        addItemLeft(pRouter, prioritizeAlternateCheckBox, 1, 6);
 
         // Logger panel
         JPanel pLogger = new JPanel();
@@ -251,11 +260,12 @@ public class OptionPanel extends OperationsPreferencesPanel {
     }
 
     private void enableComponents() {
-        // disable staging option if normal mode
+        // disable staging and multiple pass options if normal mode
         stagingAvailCheckBox.setEnabled(!buildNormal.isSelected());
         numberPassesComboBox.setEnabled(!buildNormal.isSelected());
         dwellTimeTextField.setEnabled(Setup.isBuildOnTime() && buildOnTime.isSelected());
         tryNormalStagingCheckBox.setEnabled(!buildNormal.isSelected());
+        prioritizeOutboundCheckBox.setEnabled(!buildNormal.isSelected());
     }
 
     @Override
@@ -341,12 +351,15 @@ public class OptionPanel extends OperationsPreferencesPanel {
         Setup.setStagingPromptFromEnabled(promptFromTrackStagingCheckBox.isSelected());
         Setup.setStagingPromptToEnabled(promptToTrackStagingCheckBox.isSelected());
         Setup.setStagingTryNormalBuildEnabled(tryNormalStagingCheckBox.isSelected());
+        Setup.setStagingTryNextTrackEnabled(tryNextStagingTrackCheckBox.isSelected());
         // Car routing enabled?
         Setup.setCarRoutingEnabled(routerCheckBox.isSelected());
         Setup.setCarRoutingViaYardsEnabled(routerYardCheckBox.isSelected());
         Setup.setCarRoutingViaStagingEnabled(routerStagingCheckBox.isSelected());
         Setup.setOnlyActiveTrainsEnabled(!routerAllTrainsBox.isSelected());
         Setup.setCheckCarDestinationEnabled(routerRestrictBox.isSelected());
+        Setup.setPrioritizeOutboundEnabled(prioritizeOutboundCheckBox.isSelected());
+        Setup.setPrioritizeAlternateEnabled(prioritizeAlternateCheckBox.isSelected());
         // Options
         Setup.setGenerateCsvManifestEnabled(generateCvsManifestCheckBox.isSelected());
         Setup.setGenerateCsvSwitchListEnabled(generateCvsSwitchListCheckBox.isSelected());
@@ -390,14 +403,17 @@ public class OptionPanel extends OperationsPreferencesPanel {
                 Setup.isStagingAllowReturnEnabled() == stagingTurnCheckBox.isSelected() &&
                 Setup.isStagingPromptFromEnabled() == promptFromTrackStagingCheckBox.isSelected() &&
                 Setup.isStagingPromptToEnabled() == promptToTrackStagingCheckBox.isSelected() &&
-                Setup.isStagingTryNormalBuildEnabled() == tryNormalStagingCheckBox.isSelected()
+                Setup.isStagingTryNormalBuildEnabled() == tryNormalStagingCheckBox.isSelected() &&
+                Setup.isStagingTryNextTrackEnabled() == tryNextStagingTrackCheckBox.isSelected()
                 // Car routing enabled?
                 &&
                 Setup.isCarRoutingEnabled() == routerCheckBox.isSelected() &&
                 Setup.isCarRoutingViaYardsEnabled() == routerYardCheckBox.isSelected() &&
                 Setup.isCarRoutingViaStagingEnabled() == routerStagingCheckBox.isSelected() &&
                 Setup.isOnlyActiveTrainsEnabled() == !routerAllTrainsBox.isSelected() &&
-                Setup.isCheckCarDestinationEnabled() == routerRestrictBox.isSelected()
+                Setup.isCheckCarDestinationEnabled() == routerRestrictBox.isSelected() &&
+                Setup.isPrioritizeOutboundEnabled() == prioritizeOutboundCheckBox.isSelected() &&
+                Setup.isPrioritizeAlternateEnabled() == prioritizeAlternateCheckBox.isSelected()
                 // Options
                 &&
                 Setup.isGenerateCsvManifestEnabled() == generateCvsManifestCheckBox.isSelected() &&

@@ -1469,6 +1469,11 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       arrive on. Note that the program will only prompt you if there are two or more tracks
       available in staging that meet the train's requirements.
 
+      <h4 id="TryNextStagingOption">Try Next Staging Track if Build Failure from Staging</h4>
+      This option is disabled by default. When enabled, and a train departing staging fails to build,
+      the program will try to build the train using a different staging track. See <a
+        href="#TryNextStagingTrack">departing staging</a> for more info.
+
       <h4 id="TryNormalMode">Try Normal Mode if Build Failure from Staging</h4>
       When using <a href="#BuildOptions">Aggressive</a> mode to build a train, the program will
       first try and pull cars from all of the train's locations to free up space for cars departing
@@ -1554,6 +1559,48 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       track out of Springfield would need to allow destinations of Worcester and Boston. You would
       only use this feature if you needed to hard sort your cars by the car's next destination and
       final destination to specific C/I tracks.
+
+      <h4 id="PrioritizeOutbound">Prioritize outbound loads to free up space</h4>
+      This option is disabled by default, and is only available when building trains in <a
+        href="#BuildOptions">Aggressive</a> or On Time mode. When enabled, if a car can't be moved
+      because a track is full, the program selects just enough cars on that track to free up the
+      space needed, and processes them before the other cars at that location, regardless of their
+      track and load priorities. The blocked car can then be delivered on the next pass. Cars are
+      selected using the normal order, but a car that is too short can be passed over for a longer
+      one. If a selected car can't be moved, a different car can be tried on the next pass. Cars
+      aren't selected on the last pass, so three or more <a href="#BuildOptions">passes</a> are
+      needed for the program to try a different car. On FIFO and LIFO tracks, cars are only selected
+      in the track's service order, so a car that can't be moved prevents the cars behind it from
+      being selected.
+
+      <h4 id="PrioritizeAlternate">Prioritize cars waiting on alternate tracks over inbound cars</h4>
+      This option is disabled by default. Normally a car can be sent to a spur as soon as there's
+      space, even if other cars are already waiting for that spur on its <a
+        href="#AlternateTrack">alternate track</a>. When enabled, the program holds space at the spur
+      for the cars that are waiting. A new car is only sent to the spur if there's also room for all
+      of the waiting cars, otherwise the spur is considered to be full and the new car is sent to the
+      alternate track. If the alternate track is also full, the car can be sent to a yard, or remains
+      where it is.
+
+      <p>
+        This option only applies when the alternate track is a <a href="#Yards">yard</a>. It has no
+        effect if the alternate is a classification/interchange track or a spur.
+      </p>
+
+      <p>
+        The <a href="#LoadPriority">load priority</a> of the new car is compared with the load priority
+        of each waiting car. Space is held for waiting cars with the same or a higher priority. A new car
+        with a higher priority goes ahead of waiting cars with a lower priority. For example, a car with a
+        medium priority load is sent to the spur ahead of waiting cars with low priority loads, but not
+        ahead of waiting cars with medium or high priority loads.
+      </p>
+
+      <p>
+        Space isn't held if none of your trains are able to move the waiting car from the alternate
+        track to the spur. A car departing staging can use the space being held if there's no room for
+        it on the alternate track. This option works with all of the <a href="#BuildOptions">build
+          options</a>.
+      </p>
 
       <h3 id="LoggingOptions">Logging Options</h3>
       If you want the OperationsPro&trade; to log your locomotive, car, or train movements to a
@@ -2179,7 +2226,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         order they will be set out as determined by the train's <a href="#RouteBlockingOrder">route</a>,
         and then by the location's <a href="#TrackBlockingOrder">Track Blocking Order</a>. If you
         would rather have the cars listed by the track name rather than blocking order, select the
-        option "Sort by Track".
+        option "Sort by Track". If "Print Headers" is also selected, all of the pick ups at a location
+        are listed first, followed by the set outs and local moves. If "Group Local Moves" is selected
+        as well, local moves and set outs are listed separately. Each group is sorted by track name.
       </p>
 
       <p>The option "No Page Breaks" when selected, prevents page breaks in a location's work
@@ -3582,6 +3631,17 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
           requirements</a> for more info.
       </p>
 
+      <p id="TryNextStagingTrack">
+        If you select the option <a href="#TryNextStagingOption">Try Next Staging Track if Build
+          Failure from Staging</a>, and a train departing staging fails to build, and there's another
+        staging track at the departure location that meets the train's requirements, the program will release the
+        locomotives and cars, and try to build the train using the next available track. The program
+        continues until the train is built, or there are no more tracks to try. If none of the tracks
+        work, the program reports the build failure for the first track that it tried. The build
+        report shows why each track failed. The program doesn't try a different track if you've selected the
+        option to <a href="#PromptDepartureTrack">prompt for the departure track</a>.
+      </p>
+
       <p>
         You can also control the number of cars and the train's length when departing staging. You
         can also request an empty track when departing staging. See <a href="#DepartingStagingRoute">Departing
@@ -4079,6 +4139,11 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         sent to the spur.</p>
 
       <p>
+        See <a href="#PrioritizeAlternate">Prioritize cars waiting on alternate tracks over inbound
+          cars</a> for an option that holds space at the spur for the cars on the alternate track.
+      </p>
+
+      <p>
         You can see all "inbound" or en route cars by using the sort by "FD" or <a
           href="#FinalDestination">Final Destination</a> in the <a href="#Cars">Cars</a> window.
       </p>
@@ -4113,6 +4178,17 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         "extra" space for cars, you might not want to use this feature! Note that it is your
         responsibility when using planned pick ups and not the programs to build and terminate a
         train that eliminates the potential overloading.</p>
+
+      <p>If you select <strong>Use train schedules</strong> in the Planned Pick Ups window, planned
+        pick ups is only used if a train that hasn't run is scheduled to pull cars from the track
+        after the train being built departs. Once all of the trains that can pick up cars from the
+        track are built, the program no longer ignores the cars sitting on the track. The train being
+        built counts as a train to be built. So does a train that isn't selected to be built, or one
+        that has been reset. A train that departs before the pick up can set out cars on a full
+        track, even if it sets them out before the pick up happens. A train that departs after the
+        pick up can't rely on planned pick ups. Trains that are already built are handled by their
+        pick up times. A terminated train has already run, so reset your trains before building them
+        for your next session.</p>
 
       <p>
         The following is an example using planned pick ups to get a desired set of car moves. Say you
@@ -7347,7 +7423,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         Using the default value of two passes, the first pass uses 50% of the available moves for
         each location when determining the number of cars to pick up, and the second pass does the
         remainder. By doing multiple passes, the program can "free" up some tracks that already have
-        cars there, thus increasing the number of cars that the train can service. Once a car has
+        cars there, thus increasing the number of cars that the train can service. See <a
+          href="#PrioritizeOutbound">Prioritize outbound loads to free up space</a> for an option
+        that pulls cars from full tracks first. Once a car has
         been scheduled for a pick up by a train in Aggressive mode, the car's current track space is
         available for other trains to use.
       </p>

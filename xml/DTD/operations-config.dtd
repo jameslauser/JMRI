@@ -159,6 +159,7 @@
 <!ATTLIST buildOptions generateCsvManifest			(true | false ) "false">  
 <!ATTLIST buildOptions generateCsvSwitchList		(true | false ) "false">  
 <!ATTLIST buildOptions stagingTryNormal				(true | false ) "true">
+<!ATTLIST buildOptions stagingTryNextTrack			(true | false ) "false">
    
 <!ATTLIST buildReport level				CDATA #IMPLIED>    
 <!ATTLIST buildReport useEditor			(true | false ) "false">   
@@ -233,6 +234,8 @@
 <!ATTLIST router forwardToYard 			(true | false ) "true">
 <!ATTLIST router onlyActiveTrains		(true | false ) "false">
 <!ATTLIST router checkCarDestination	(true | false ) "false">
+<!ATTLIST router prioritizeOutbound		(true | false ) "false">
+<!ATTLIST router prioritizeAlternate	(true | false ) "false">
 
 <!ATTLIST manifestFileOptions manifestSave	(true | false ) "false">
 
