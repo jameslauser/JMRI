@@ -70,6 +70,9 @@ public class TrainBuilderBase extends TrainCommon {
     Hashtable<String, Integer> _numOfBlocks; // Number of blocks of cars
                                              // departing staging.
     List<Car> _notRoutable = new ArrayList<>(); // cars that couldn't be routed
+    // a car departing staging only uses held track space as a last resort
+    boolean _useHeldSpace = false;
+    boolean _isHeldSpaceSkipped = false;
     List<Location> _modifiedLocations = new ArrayList<>(); // modified locations
     int _warnings = 0; // the number of warnings in the build report
 
@@ -2427,14 +2430,15 @@ public class TrainBuilderBase extends TrainCommon {
                             Bundle.getMessage("buildCanNotDropCarBecause", car.toString(),
                                     testTrack.getTrackTypeName(), testTrack.getLocation().getName(),
                                     testTrack.getName(), statusHeld));
-                    if (checkForAlternate(car, testTrack)) {
+                    if (checkForAlternate(car, testTrack, "buildTrackHeldHasAlternate")) {
                         // send car to alternate track
                         tracks.add(testTrack.getAlternateTrack());
                         tracks.add(testTrack); // car's final destination
                         break; // done with this destination
                     }
                     // cars departing staging can use the space being held
-                    if (!car.getTrack().isStaging()) {
+                    if (!car.getTrack().isStaging() || !_useHeldSpace) {
+                        _isHeldSpaceSkipped = car.getTrack().isStaging();
                         continue;
                     }
                 }
@@ -2474,11 +2478,15 @@ public class TrainBuilderBase extends TrainCommon {
      * @return true if track has an alternate and can be used
      */
     protected boolean checkForAlternate(Car car, Track track) {
+        return checkForAlternate(car, track, "buildTrackFullHasAlternate");
+    }
+
+    private boolean checkForAlternate(Car car, Track track, String messageKey) {
         if (track.getAlternateTrack() != null &&
                 car.getTrack() != track.getAlternateTrack() &&
                 checkTrainCanDrop(car, track.getAlternateTrack())) {
             addLine(SEVEN,
-                    Bundle.getMessage("buildTrackFullHasAlternate", track.getLocation().getName(),
+                    Bundle.getMessage(messageKey, track.getLocation().getName(),
                             track.getName(), track.getAlternateTrack().getName()));
             String status = car.checkDestination(track.getLocation(), track.getAlternateTrack());
             if (status.equals(Track.OKAY)) {

@@ -1467,6 +1467,17 @@ public class TrainBuilderCars extends TrainBuilderEngines {
      *                              car there
      */
     private boolean checkCarForDestination(Car car, RouteLocation rl, int routeIndex) throws BuildFailedException {
+        _isHeldSpaceSkipped = false;
+        boolean found = searchCarDestination(car, rl, routeIndex);
+        if (!found && _isHeldSpaceSkipped) {
+            _useHeldSpace = true;
+            found = searchCarDestination(car, rl, routeIndex);
+            _useHeldSpace = false;
+        }
+        return found;
+    }
+
+    private boolean searchCarDestination(Car car, RouteLocation rl, int routeIndex) throws BuildFailedException {
         if (car.getDestination() == null) {
             return false; // the only false return
         }
@@ -1674,6 +1685,18 @@ public class TrainBuilderCars extends TrainBuilderEngines {
      * @throws BuildFailedException if code check fails
      */
     private boolean findDestinationAndTrack(Car car, RouteLocation rl, int routeIndex, int routeEnd)
+            throws BuildFailedException {
+        _isHeldSpaceSkipped = false;
+        boolean found = searchDestinationAndTrack(car, rl, routeIndex, routeEnd);
+        if (!found && _isHeldSpaceSkipped) {
+            _useHeldSpace = true;
+            found = searchDestinationAndTrack(car, rl, routeIndex, routeEnd);
+            _useHeldSpace = false;
+        }
+        return found;
+    }
+
+    private boolean searchDestinationAndTrack(Car car, RouteLocation rl, int routeIndex, int routeEnd)
             throws BuildFailedException {
         if (routeIndex + 1 == routeEnd) {
             log.debug("Car ({}) is at the last location in the train's route", car.toString());

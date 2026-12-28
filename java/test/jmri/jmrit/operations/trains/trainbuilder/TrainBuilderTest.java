@@ -22007,6 +22007,61 @@ public class TrainBuilderTest extends OperationsTestCase {
     }
 
     /**
+     * Space isn't held for a car with a wait count, or that isn't picked up
+     * today.
+     */
+    @Test
+    public void testAlternatePriorityWaitingCarWait() {
+        Train train = tmanager.newTrain("testAlternatePriorityWaitingCarWait");
+        setupAlternateTrack(train, 50, 200);
+        Car waiting = createInboundCar("1", "40", B, "B Alternate");
+        waiting.setWait(2);
+        Car inbound = createInboundCar("2", "40", A, "A Yard");
+
+        Assert.assertTrue("build", new TrainBuilder().build(train));
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        Assert.assertTrue("reset", train.reset());
+        inbound.setFinalDestination(B);
+        inbound.setFinalDestinationTrack(B.getTrackByName("B Spur", null));
+        waiting.setWait(0);
+        TrainScheduleManager schedules = InstanceManager.getDefault(TrainScheduleManager.class);
+        waiting.setPickupScheduleId(schedules.newSchedule("Friday").getId());
+        schedules.setTrainScheduleActiveId(schedules.newSchedule("Monday").getId());
+
+        Assert.assertTrue("build", new TrainBuilder().build(train));
+        Assert.assertEquals("inbound car", "B Spur", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
+     * A car departing staging doesn't use the space being held when there's
+     * another destination for the car.
+     */
+    @Test
+    public void testAlternatePriorityStagingOtherDestination() {
+        Train train = tmanager.newTrain("testAlternatePriorityStagingOtherDestination");
+        setupAlternateTrack(train, 50, 50);
+        // cars depart staging on the last pass in aggressive mode
+        Setup.setBuildAggressive(false);
+        A.deleteTrack(A.getTrackByName("A Yard", null));
+        A.addTrack("A Staging", Track.STAGING).setLength(1000);
+        createInboundCar("1", "40", B, "B Alternate");
+        Car inbound = JUnitOperationsUtil.createAndPlaceCar("IN", "2", "Flat", "40",
+                A.getTrackByName("A Staging", null), 0);
+        // the held spur has the fewest moves
+        B.addTrack("B Yard 2", Track.YARD).setLength(1000);
+        B.getTrackByName("B Yard 2", null).setMoves(50);
+        C.getTrackByName("C Yard", null).deleteTypeName("Flat");
+
+        Assert.assertTrue("build", new TrainBuilder().build(train));
+        Assert.assertEquals("inbound car", "B Yard 2", inbound.getDestinationTrackName());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    /**
      * Space is held if a different train can move the waiting car.
      */
     @Test
