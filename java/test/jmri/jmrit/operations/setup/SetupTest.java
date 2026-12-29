@@ -57,6 +57,19 @@ public class SetupTest extends OperationsTestCase {
     }
 
     @Test
+    public void testPreventSameScheduleMoves() {
+        Assert.assertFalse("default", Setup.isPreventSameScheduleMovesEnabled());
+
+        // confirm that the option is saved and restored
+        Setup.setPreventSameScheduleMovesEnabled(true);
+        Element root = new Element("operations-config");
+        root.addContent(Setup.store());
+        Setup.setPreventSameScheduleMovesEnabled(false);
+        Setup.load(root);
+        Assert.assertTrue("restored", Setup.isPreventSameScheduleMovesEnabled());
+    }
+
+    @Test
     public void testStagingTryNextTrack() {
         Assert.assertFalse("default", Setup.isStagingTryNextTrackEnabled());
 

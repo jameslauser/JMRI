@@ -10,6 +10,7 @@ import jmri.jmrit.operations.locations.schedules.Schedule;
 import jmri.jmrit.operations.locations.schedules.ScheduleItem;
 import jmri.jmrit.operations.rollingstock.RollingStock;
 import jmri.jmrit.operations.routes.RouteLocation;
+import jmri.jmrit.operations.setup.Setup;
 import jmri.jmrit.operations.trains.schedules.TrainSchedule;
 import jmri.jmrit.operations.trains.schedules.TrainScheduleManager;
 import jmri.jmrit.operations.trains.trainbuilder.TrainCommon;
@@ -808,11 +809,36 @@ public class Car extends RollingStock {
         if (track == null) {
             return status;
         }
+        String statusSameSchedule = checkSameScheduleMove(track);
+        if (!statusSameSchedule.equals(Track.OKAY)) {
+            return statusSameSchedule;
+        }
         String statusSchedule = track.checkSchedule(this);
         if (status.startsWith(Track.LENGTH) && statusSchedule.equals(Track.OKAY)) {
             return status;
         }
         return statusSchedule;
+    }
+
+    /**
+     * When the option is enabled, a car can't be moved from one spur to another
+     * spur at the same location if both spurs use the same schedule.
+     *
+     * @param track the car's possible destination track
+     * @return Track.OKAY if the move is allowed, otherwise the reason it isn't
+     */
+    public String checkSameScheduleMove(Track track) {
+        if (Setup.isPreventSameScheduleMovesEnabled() &&
+                getTrack() != null &&
+                getTrack() != track &&
+                getTrack().isSpur() &&
+                track.isSpur() &&
+                !track.getScheduleId().equals(Track.NONE) &&
+                track.getScheduleId().equals(getTrack().getScheduleId()) &&
+                getSplitLocationName().equals(track.getLocation().getSplitName())) {
+            return Bundle.getMessage("carSameSchedule", track.getScheduleName(), getTrackName());
+        }
+        return Track.OKAY;
     }
 
     /**

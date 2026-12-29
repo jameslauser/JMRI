@@ -8686,6 +8686,43 @@ public class TrainBuilderTest extends OperationsTestCase {
     // Creates one locations Westford and 2 cars.
     // Westford has 2 yards, 2 spurs, 3 interchange tracks.
     @Test
+    public void testPreventSameScheduleMoves() {
+        Setup.setLocalSpurMovesEnabled(true);
+
+        Location westford = JUnitOperationsUtil.createOneNormalLocation("Westford");
+        // leave only the two spurs
+        for (Track track : westford.getTracksList()) {
+            if (!track.isSpur()) {
+                westford.deleteTrack(track);
+            }
+        }
+        Track spur1 = westford.getTrackByName("Westford Spur 1", null);
+        Track spur2 = westford.getTrackByName("Westford Spur 2", null);
+        Schedule schedule = InstanceManager.getDefault(ScheduleManager.class).newSchedule("Paper");
+        schedule.addItem("Boxcar");
+        spur1.setSchedule(schedule);
+        spur2.setSchedule(schedule);
+
+        Car car = JUnitOperationsUtil.createAndPlaceCar("A", "1", "Boxcar", "40", spur1, 0);
+
+        Train train = InstanceManager.getDefault(TrainManager.class).newTrain("Switcher");
+        Route route = InstanceManager.getDefault(RouteManager.class).newRoute("Westford Route");
+        route.addLocation(westford);
+        train.setRoute(route);
+
+        Setup.setPreventSameScheduleMovesEnabled(true);
+        Assert.assertTrue(new TrainBuilder().build(train));
+        Assert.assertNull("not moved", car.getTrain());
+
+        train.reset();
+        Setup.setPreventSameScheduleMovesEnabled(false);
+        Assert.assertTrue(new TrainBuilder().build(train));
+        Assert.assertEquals("moved", spur2, car.getDestinationTrack());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
+    }
+
+    @Test
     public void testLocalBuildOptions() {
 
         // confirm defaults

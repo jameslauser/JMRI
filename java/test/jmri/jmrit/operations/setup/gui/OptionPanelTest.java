@@ -54,6 +54,18 @@ public class OptionPanelTest extends OperationsTestCase {
     }
 
     @Test
+    public void testPreventSameScheduleMoves() {
+        OptionPanel t = new OptionPanel();
+        Assert.assertFalse("default", t.preventSameScheduleCheckBox.isSelected());
+
+        t.preventSameScheduleCheckBox.setSelected(true);
+        Assert.assertTrue("option changed", t.isDirty());
+        t.savePreferences();
+        Assert.assertTrue("option saved", Setup.isPreventSameScheduleMovesEnabled());
+        Assert.assertTrue("option loaded", new OptionPanel().preventSameScheduleCheckBox.isSelected());
+    }
+
+    @Test
     public void testStagingTryNextTrack() {
         OptionPanel t = new OptionPanel();
         Assert.assertFalse("default", t.tryNextStagingTrackCheckBox.isSelected());

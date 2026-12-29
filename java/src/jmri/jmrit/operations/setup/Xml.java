@@ -194,6 +194,7 @@ public class Xml {
     protected static final String ALLOW_LOCAL_INTERCHANGE = "allowLocalInterchange"; // NOI18N
     protected static final String ALLOW_LOCAL_SPUR = "allowLocalSpur"; // NOI18N
     protected static final String ALLOW_LOCAL_YARD = "allowLocalYard"; // NOI18N
+    protected static final String PREVENT_SAME_SCHEDULE_MOVES = "preventSameScheduleMoves"; // NOI18N
     // next for backward compatibility
     protected static final String ALLOW_LOCAL_SIDING = "allowLocalSiding"; // NOI18N
 

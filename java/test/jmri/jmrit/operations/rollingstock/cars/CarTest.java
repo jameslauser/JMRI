@@ -3,7 +3,13 @@ package jmri.jmrit.operations.rollingstock.cars;
 import org.junit.Assert;
 import org.junit.jupiter.api.Test;
 
+import jmri.InstanceManager;
 import jmri.jmrit.operations.OperationsTestCase;
+import jmri.jmrit.operations.locations.*;
+import jmri.jmrit.operations.locations.schedules.Schedule;
+import jmri.jmrit.operations.locations.schedules.ScheduleManager;
+import jmri.jmrit.operations.router.Router;
+import jmri.jmrit.operations.setup.Setup;
 
 /**
  *
@@ -29,4 +35,43 @@ public class CarTest extends OperationsTestCase {
         Assert.assertEquals("confirm RWL load name", "Return loaded load", car.getReturnWhenLoadedLoadName());
     }
 
+    @Test
+    public void testSameScheduleMove() {
+        Location location = InstanceManager.getDefault(LocationManager.class).newLocation("Town");
+        Schedule schedule = InstanceManager.getDefault(ScheduleManager.class).newSchedule("Paper");
+        schedule.addItem("Boxcar");
+        Track spurA = location.addTrack("Spur A", Track.SPUR);
+        Track spurB = location.addTrack("Spur B", Track.SPUR);
+        Track spurC = location.addTrack("Spur C", Track.SPUR);
+        for (Track track : location.getTracksList()) {
+            track.setLength(500);
+            track.addTypeName("Boxcar");
+        }
+        location.addTypeName("Boxcar");
+        spurA.setSchedule(schedule);
+        spurB.setSchedule(schedule);
+
+        Car car = InstanceManager.getDefault(CarManager.class).newRS("CP", "1");
+        car.setTypeName("Boxcar");
+        car.setLength("40");
+        Assert.assertEquals(Track.OKAY, car.setLocation(location, spurA));
+
+        Assert.assertEquals("option disabled", Track.OKAY, car.checkDestination(location, spurB));
+
+        Setup.setPreventSameScheduleMovesEnabled(true);
+        Assert.assertEquals("same schedule (Paper) as track (Spur A)", car.checkDestination(location, spurB));
+        Assert.assertEquals("no schedule", Track.OKAY, car.checkDestination(location, spurC));
+        Assert.assertEquals("current track", Track.OKAY, car.checkSameScheduleMove(spurA));
+
+        // the router won't move the car either
+        car.setFinalDestination(location);
+        car.setFinalDestinationTrack(spurB);
+        Router router = InstanceManager.getDefault(Router.class);
+        Assert.assertFalse("not routed", router.setDestination(car, null, null));
+        Assert.assertEquals("same schedule (Paper) as track (Spur A)", router.getStatus());
+
+        // manual moves are still allowed
+        Assert.assertEquals(Track.OKAY, car.setDestination(location, spurB));
+    }
 }
+

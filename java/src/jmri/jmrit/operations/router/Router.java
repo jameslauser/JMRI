@@ -393,7 +393,10 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
             // determine if there's a track that can service the car
             String status = "";
             for (Track track : clone.getDestination().getTracksList()) {
-                status = track.isRollingStockAccepted(clone);
+                status = clone.checkSameScheduleMove(track);
+                if (status.equals(Track.OKAY)) {
+                    status = track.isRollingStockAccepted(clone);
+                }
                 if (status.equals(Track.OKAY) || status.startsWith(Track.LENGTH)) {
                     log.debug("Track ({}) will accept car ({})", track.getName(), clone.toString());
                     break;
@@ -524,7 +527,8 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
         if ((_status.startsWith(Track.LENGTH) || _status.startsWith(Track.SCHEDULE)) &&
                 clone.getDestinationTrack() != null &&
                 clone.getDestinationTrack().getAlternateTrack() != null &&
-                clone.getDestinationTrack().getAlternateTrack() != car.getTrack()) {
+                clone.getDestinationTrack().getAlternateTrack() != car.getTrack() &&
+                car.checkSameScheduleMove(clone.getDestinationTrack().getAlternateTrack()).equals(Track.OKAY)) {
             String status = car.setDestination(clone.getDestination(), clone.getDestinationTrack().getAlternateTrack());
             if (status.equals(Track.OKAY)) {
                 if (_train.isServiceable(car)) {
@@ -1508,7 +1512,8 @@ public class Router extends TrainCommon implements InstanceManagerAutoDefault {
      */
     private boolean tryRedirectToAlternateOrYard(boolean foundRoute, Car car) {
         if (foundRoute) {
-            if (car.getTrack().getAlternateTrack() != null) {
+            if (car.getTrack().getAlternateTrack() != null &&
+                    car.checkSameScheduleMove(car.getTrack().getAlternateTrack()).equals(Track.OKAY)) {
                 // try redirecting car to the alternate track
                 Car ts = clone(car);
                 ts.setDestinationTrack(car.getTrack().getAlternateTrack());

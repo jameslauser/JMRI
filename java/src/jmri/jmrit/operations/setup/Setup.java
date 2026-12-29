@@ -330,6 +330,7 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
     private boolean allowLocalInterchangeMoves = false; // when true local C/I to C/I moves are allowed
     private boolean allowLocalYardMoves = false; // when true local yard to yard moves are allowed
     private boolean allowLocalSpurMoves = false; // when true local spur to spur moves are allowed
+    private boolean preventSameScheduleMoves = false; // when true no moves between spurs sharing a schedule
 
     private boolean trainIntoStagingCheck = true; // staging track must accept train's rolling stock types and roads
     private boolean trackImmediatelyAvail = false; // when true staging track is available for other trains
@@ -574,6 +575,20 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
 
     public static void setDwellTime(int minutes) {
         getDefault().dwellTime = minutes;
+    }
+
+    /**
+     * When true, a car isn't routed from one spur to another spur at the same
+     * location if both spurs use the same schedule.
+     * 
+     * @return true if enabled.
+     */
+    public static boolean isPreventSameScheduleMovesEnabled() {
+        return getDefault().preventSameScheduleMoves;
+    }
+
+    public static void setPreventSameScheduleMovesEnabled(boolean enabled) {
+        getDefault().preventSameScheduleMoves = enabled;
     }
 
     public static boolean isLocalInterchangeMovesEnabled() {
@@ -2257,6 +2272,8 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
         values.setAttribute(Xml.ALLOW_LOCAL_INTERCHANGE, isLocalInterchangeMovesEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.ALLOW_LOCAL_SPUR, isLocalSpurMovesEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.ALLOW_LOCAL_YARD, isLocalYardMovesEnabled() ? Xml.TRUE : Xml.FALSE);
+        values.setAttribute(Xml.PREVENT_SAME_SCHEDULE_MOVES,
+                isPreventSameScheduleMovesEnabled() ? Xml.TRUE : Xml.FALSE);
 
         values.setAttribute(Xml.STAGING_RESTRICTION_ENABLED, isStagingTrainCheckEnabled() ? Xml.TRUE : Xml.FALSE);
         values.setAttribute(Xml.STAGING_TRACK_AVAIL, isStagingTrackImmediatelyAvail() ? Xml.TRUE : Xml.FALSE);
@@ -3024,6 +3041,11 @@ public class Setup extends PropertyChangeSupport implements InstanceManagerAutoD
                 String enable = a.getValue();
                 log.debug("allowLocalSidingMoves: {}", enable);
                 setLocalSpurMovesEnabled(enable.equals(Xml.TRUE));
+            }
+            if ((a = operations.getChild(Xml.BUILD_OPTIONS).getAttribute(Xml.PREVENT_SAME_SCHEDULE_MOVES)) != null) {
+                String enable = a.getValue();
+                log.debug("preventSameScheduleMoves: {}", enable);
+                setPreventSameScheduleMovesEnabled(enable.equals(Xml.TRUE));
             }
             if ((a = operations.getChild(Xml.BUILD_OPTIONS).getAttribute(Xml.ALLOW_LOCAL_YARD)) != null) {
                 String enable = a.getValue();

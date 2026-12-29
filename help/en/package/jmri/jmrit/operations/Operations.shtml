@@ -1560,6 +1560,15 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       only use this feature if you needed to hard sort your cars by the car's next destination and
       final destination to specific C/I tracks.
 
+      <h4 id="PreventSameScheduleMoves">Don't move cars between spurs with the same schedule at a
+        location</h4>
+      This option is disabled by default. Spurs that <a href="#Schedules">use the same schedule</a>
+      perform the identical function, so moving a car from one of them to another at the same location
+      is usually pointless. When enabled, the program won't route a car from a spur to another spur
+      at the same location if both spurs use the same schedule. This applies to all trains, including
+      switchers, and to cars with a custom load or final destination. You can still set a car's
+      destination manually.
+
       <h4 id="PrioritizeOutbound">Prioritize outbound loads to free up space</h4>
       This option is disabled by default, and is only available when building trains in <a
         href="#BuildOptions">Aggressive</a> or On Time mode. When enabled, if a car can't be moved
