@@ -1,6 +1,5 @@
 package jmri.jmrit.operations.trains.trainbuilder;
 
-import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -600,11 +599,6 @@ public class TrainBuilderEngines extends TrainBuilderBase {
             road = getTrain().getThirdLegEngineRoad();
         }
 
-        // the car weight was limited assuming the most powerful locos are used
-        if (getTrain().getNumberEngines().equals(Train.AUTO_HPT)) {
-            getEngineList().sort(Comparator.comparingInt(Engine::getHpInteger).reversed());
-        }
-
         while (numberLocos < Setup.getMaxNumberEngines()) {
             // if no engines assigned, can't use B unit as first engine
             if (!getEngines("1", model, road, rl, rld, numberLocos > 0)) {
@@ -794,7 +788,7 @@ public class TrainBuilderEngines extends TrainBuilderBase {
                         }
                     }
                 }
-                if (engineHp >= hpNeeded && engineHp <= hpMax) {
+                if (engineHp > hpNeeded && engineHp <= hpMax) {
                     addLine(FIVE,
                             Bundle.getMessage("buildLocoHasRequiredHp", engine.toString(), engineHp, hpNeeded));
                     if (setEngineDestination(engine, rl, rld)) {

@@ -15574,10 +15574,9 @@ public class TrainBuilderTest extends OperationsTestCase {
         c1.setWeightTons("400"); // 400 tons loaded
         c1.setLoadName(cld.getDefaultLoadName());
 
-        // not enough engine HP to move the car
+        // fails, train needs more engine HP
         train1.reset();
-        Assert.assertTrue(new TrainBuilder().build(train1));
-        Assert.assertNull("car too heavy", c1.getDestination());
+        Assert.assertFalse(new TrainBuilder().build(train1));
 
         train1.setEngineModel(Train.NONE);
         train1.reset();
@@ -15626,10 +15625,9 @@ public class TrainBuilderTest extends OperationsTestCase {
         Assert.assertTrue(new TrainBuilder().build(train1));
         Assert.assertEquals("Train should build", true, train1.isBuilt());
 
-        // three engines don't have enough HP to also move the third car
-        Assert.assertNull("c3 too heavy", c3.getDestination());
+        // confirm that the specified engines were assigned to the train
         Assert.assertEquals("e1 not assigned to train", null, e1.getDestination());
-        Assert.assertEquals("e2 not assigned to train", null, e2.getDestination());
+        Assert.assertEquals("e2 not assigned to train", essex, e2.getDestination());
         Assert.assertEquals("e3 assigned to train", essex, e3.getDestination());
         Assert.assertEquals("e4 assigned to train", essex, e4.getDestination());
 
@@ -25796,38 +25794,5 @@ public class TrainBuilderTest extends OperationsTestCase {
         Setup.setPickupEngineMessageFormat(Setup.getEngineAttributes());
         // allow routing through yard
         Setup.setCarRoutingViaYardsEnabled(true);
-    }
-
-    // with Auto HPT the most powerful engine available limits the train weight
-    @Test
-    public void testAutoHptLimitsTrainWeight() {
-        Route route = JUnitOperationsUtil.createThreeLocationRoute();
-        Location acton = route.getDepartsRouteLocation().getLocation();
-        Track actonYard = acton.getTrackByName("Acton Yard 1", Track.YARD);
-
-        Engine engine = emanager.newRS("UP", "1");
-        engine.setModel("GP40");
-        engine.setTypeName("Diesel");
-        engine.setHp("1000");
-        engine.setLength("50");
-        engine.setWeightTons("100");
-        Assert.assertEquals(Track.OKAY, engine.setLocation(acton, actonYard));
-
-        Car c1 = JUnitOperationsUtil.createAndPlaceCar("UP", "1", "Boxcar", "40", actonYard, 0);
-        Car c2 = JUnitOperationsUtil.createAndPlaceCar("UP", "2", "Boxcar", "40", actonYard, 10);
-        for (Car car : new Car[]{c1, c2}) {
-            car.setWeightTons("600");
-            car.setLoadName(cld.getDefaultLoadName());
-        }
-
-        Train train = tmanager.newTrain("TestAutoHptLimit");
-        train.setRoute(route);
-        train.setNumberEngines(Train.AUTO_HPT);
-
-        Assert.assertTrue(new TrainBuilder().build(train));
-        Assert.assertNotNull("first car fits", c1.getDestination());
-        Assert.assertNull("second car is too heavy", c2.getDestination());
-
-        JUnitOperationsUtil.checkOperationsShutDownTask();
     }
 }

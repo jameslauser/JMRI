@@ -5950,10 +5950,6 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       </p>
 
       <h4 id="AutoHPT">Auto and Auto HPT</h4>
-      <p>
-        With "Auto HPT", the program won't add a car that would make the train too heavy for the
-        most powerful locomotives available to it.
-      </p>
       There are two other options available when requesting locomotives, "Auto" and "Auto HPT".
       "Auto" calculates the maximum number of cars that could be assigned to a train, and does a
       simple locomotive consist assignment based on the maximum number cars and the route grades.
