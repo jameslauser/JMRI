@@ -1565,6 +1565,9 @@ public class TrainBuilderCars extends TrainBuilderEngines {
             if (!checkTrainLength(car, rl, rld)) {
                 continue;
             }
+            if (!checkTrainWeight(car, rl, rld)) {
+                continue;
+            }
             // check for valid destination track
             if (car.getDestinationTrack() == null) {
                 addLine(FIVE, Bundle.getMessage("buildCarDoesNotHaveDest", car.toString()));
@@ -1861,6 +1864,9 @@ public class TrainBuilderCars extends TrainBuilderEngines {
             }
             // is the train length okay?
             if (!checkTrainLength(car, rl, rld)) {
+                break; // no, done with this car
+            }
+            if (!checkTrainWeight(car, rl, rld)) {
                 break; // no, done with this car
             }
             // is the car's destination the terminal and is that allowed?
