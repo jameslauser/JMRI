@@ -92,6 +92,8 @@ public class CarTest extends OperationsTestCase {
         car.setReturnWhenEmptyDestination(west);
         car.setReturnWhenEmptyDestTrack(westTrack);
         car.setReturnWhenLoadedDestination(west);
+        car.setReturnWhenEmptyLoadName("MT");
+        car.setReturnWhenLoadedLoadName("Full");
         Assert.assertEquals(Track.OKAY, car.setLocation(east, eastTrack));
 
         // arrive loaded, becomes empty
@@ -106,7 +108,9 @@ public class CarTest extends OperationsTestCase {
         Assert.assertNull("RWL not set", car.getFinalDestination());
 
         Setup.setStagingAllowReturnEnabled(true);
+        car.setLoadName("L");
         car.loadNext(eastTrack);
+        Assert.assertEquals("MT", car.getLoadName());
         Assert.assertEquals("RWE set", west, car.getFinalDestination());
         Assert.assertEquals(westTrack, car.getFinalDestinationTrack());
     }

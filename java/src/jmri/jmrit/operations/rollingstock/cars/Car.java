@@ -1035,9 +1035,11 @@ public class Car extends RollingStock {
      * enabled.
      */
     private void setLoadEmpty() {
-        if (!getLoadName().equals(getReturnWhenEmptyLoadName())) {
-            setLoadName(getReturnWhenEmptyLoadName()); // default RWE load is
-                                                       // the "E" load
+        // default RWE load is the "E" load
+        String load = isReturnAllowed(getReturnWhenEmptyDestination()) ? getReturnWhenEmptyLoadName()
+                : carLoads.getDefaultEmptyName();
+        if (!getLoadName().equals(load)) {
+            setLoadName(load);
             setReturnWhenEmpty();
         }
     }
@@ -1066,9 +1068,11 @@ public class Car extends RollingStock {
      * enabled.
      */
     private void setLoadLoaded() {
-        if (!getLoadName().equals(getReturnWhenLoadedLoadName())) {
-            setLoadName(getReturnWhenLoadedLoadName()); // default RWL load is
-                                                        // the "L" load
+        // default RWL load is the "L" load
+        String load = isReturnAllowed(getReturnWhenLoadedDestination()) ? getReturnWhenLoadedLoadName()
+                : carLoads.getDefaultLoadName();
+        if (!getLoadName().equals(load)) {
+            setLoadName(load);
             setReturnWhenLoaded();
         }
     }
@@ -1092,8 +1096,12 @@ public class Car extends RollingStock {
         }
     }
 
+    /*
+     * A car in staging can only use a staging return address, and the load that
+     * goes with it, if cars are allowed to return to staging.
+     */
     private boolean isReturnAllowed(Location destination) {
-        if (getTrack() == null || !getTrack().isStaging() || !destination.isStaging()) {
+        if (destination == null || !destination.isStaging() || getTrack() == null || !getTrack().isStaging()) {
             return true;
         }
         return Setup.isStagingAllowReturnEnabled() ||

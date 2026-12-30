@@ -1450,8 +1450,9 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       return cars to staging when destinations are not available on the layout.
       <p>
         This option also controls Return when Empty (RWE) and Return when Loaded (RWL). When a car
-        arrives at staging and its RWE or RWL location is also staging, the car's final destination
-        is only set if this option, or the train's option, is enabled.
+        arrives at staging and its RWE or RWL location is also staging, the car's RWE or RWL load and
+        final destination are only set if this option, or the train's option, is enabled.
+        Otherwise a load swapped or emptied by the staging track gets the default load name.
       </p>
       <p>
         It is recommended that you leave this option disabled, as it's also available on a per train
