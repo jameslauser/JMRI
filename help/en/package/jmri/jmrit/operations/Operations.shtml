@@ -7210,10 +7210,6 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
         checkbox is deselected, only trains that have the "Build" checkbox selected are shown.</p>
 
       <h3 id="BuildingTrainsStaging">Building Trains from Staging</h3>
-      <p>
-        Cars departing staging are assigned destinations starting with the cars that can be
-        delivered to the fewest locations in the train's route.
-      </p>
       There are several options for controlling how trains depart staging, see
       <a href="#DepartingStagingRoute">Departing Staging Route</a> for additional details.
 
