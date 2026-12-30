@@ -1449,6 +1449,11 @@ Command sequences should also be enclose in "strong" formatting.    jerryg2003 2
       the same staging location. Note that when this options is selected, that the program will only
       return cars to staging when destinations are not available on the layout.
       <p>
+        This option also controls Return when Empty (RWE) and Return when Loaded (RWL). When a car
+        arrives at staging and its RWE or RWL location is also staging, the car's final destination
+        is only set if this option, or the train's option, is enabled.
+      </p>
+      <p>
         It is recommended that you leave this option disabled, as it's also available on a per train
         basis. See <a href="#TrainBuildOptions">Train Build Options</a>. Note that when this option
         is enabled, the program may have difficulties swapping cars from staging and the layout as

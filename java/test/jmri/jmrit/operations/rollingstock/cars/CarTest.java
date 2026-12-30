@@ -73,5 +73,41 @@ public class CarTest extends OperationsTestCase {
         // manual moves are still allowed
         Assert.assertEquals(Track.OKAY, car.setDestination(location, spurB));
     }
-}
 
+    @Test
+    public void testReturnFromStagingToStaging() {
+        LocationManager locationManager = InstanceManager.getDefault(LocationManager.class);
+        Location east = locationManager.newLocation("East Staging");
+        Location west = locationManager.newLocation("West Staging");
+        Track eastTrack = east.addTrack("East 1", Track.STAGING);
+        Track westTrack = west.addTrack("West 1", Track.STAGING);
+        eastTrack.setLength(500);
+        eastTrack.addTypeName("Boxcar");
+        eastTrack.setLoadSwapEnabled(true);
+        east.addTypeName("Boxcar");
+
+        Car car = InstanceManager.getDefault(CarManager.class).newRS("CP", "1");
+        car.setTypeName("Boxcar");
+        car.setLength("40");
+        car.setReturnWhenEmptyDestination(west);
+        car.setReturnWhenEmptyDestTrack(westTrack);
+        car.setReturnWhenLoadedDestination(west);
+        Assert.assertEquals(Track.OKAY, car.setLocation(east, eastTrack));
+
+        // arrive loaded, becomes empty
+        car.setLoadName("L");
+        car.loadNext(eastTrack);
+        Assert.assertEquals("E", car.getLoadName());
+        Assert.assertNull("RWE not set", car.getFinalDestination());
+
+        // arrive empty, becomes loaded
+        car.loadNext(eastTrack);
+        Assert.assertEquals("L", car.getLoadName());
+        Assert.assertNull("RWL not set", car.getFinalDestination());
+
+        Setup.setStagingAllowReturnEnabled(true);
+        car.loadNext(eastTrack);
+        Assert.assertEquals("RWE set", west, car.getFinalDestination());
+        Assert.assertEquals(westTrack, car.getFinalDestinationTrack());
+    }
+}

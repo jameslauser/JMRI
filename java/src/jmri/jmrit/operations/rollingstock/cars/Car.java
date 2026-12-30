@@ -1044,11 +1044,13 @@ public class Car extends RollingStock {
 
     /*
      * Don't set return address if in staging with the same RWE address and
-     * don't set return address if at the RWE address
+     * don't set return address if at the RWE address. A car in staging isn't
+     * given a staging RWE address unless cars can return to staging.
      */
     private void setReturnWhenEmpty() {
         if (getFinalDestination() == null &&
                 getReturnWhenEmptyDestination() != null &&
+                isReturnAllowed(getReturnWhenEmptyDestination()) &&
                 (getLocation() != getReturnWhenEmptyDestination() ||
                         (!getReturnWhenEmptyDestination().isStaging() &&
                                 getTrack() != getReturnWhenEmptyDestTrack()))) {
@@ -1073,11 +1075,13 @@ public class Car extends RollingStock {
 
     /*
      * Don't set return address if in staging with the same RWL address and
-     * don't set return address if at the RWL address
+     * don't set return address if at the RWL address. A car in staging isn't
+     * given a staging RWL address unless cars can return to staging.
      */
     private void setReturnWhenLoaded() {
         if (getFinalDestination() == null &&
                 getReturnWhenLoadedDestination() != null &&
+                isReturnAllowed(getReturnWhenLoadedDestination()) &&
                 (getLocation() != getReturnWhenLoadedDestination() ||
                         (!getReturnWhenLoadedDestination().isStaging() &&
                                 getTrack() != getReturnWhenLoadedDestTrack()))) {
@@ -1086,6 +1090,14 @@ public class Car extends RollingStock {
             log.debug("Car ({}) has return when loaded destination ({}, {}) load {}", toString(),
                     getFinalDestinationName(), getFinalDestinationTrackName(), getLoadName());
         }
+    }
+
+    private boolean isReturnAllowed(Location destination) {
+        if (getTrack() == null || !getTrack().isStaging() || !destination.isStaging()) {
+            return true;
+        }
+        return Setup.isStagingAllowReturnEnabled() ||
+                (getTrain() != null && getTrain().isAllowReturnToStagingEnabled());
     }
 
     public String getTypeExtensions() {
