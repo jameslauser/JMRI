@@ -6649,7 +6649,7 @@ public class TrainBuilderTest extends OperationsTestCase {
         BufferedReader in = JUnitOperationsUtil.getBufferedReader(buildReport);
 
         // any changes to the build report could cause this to fail
-        Assert.assertEquals("confirm number of lines in build report", 512, in.lines().count());
+        Assert.assertEquals("confirm number of lines in build report", 546, in.lines().count());
         in.close();
 
         // TODO search and confirm limit message in build report
@@ -6688,7 +6688,7 @@ public class TrainBuilderTest extends OperationsTestCase {
         BufferedReader in = JUnitOperationsUtil.getBufferedReader(buildReport);
 
         // any changes to the build report could cause this to fail
-        Assert.assertEquals("confirm number of lines in build report", 276, in.lines().count());
+        Assert.assertEquals("confirm number of lines in build report", 280, in.lines().count());
         in.close();
 
         JUnitOperationsUtil.checkOperationsShutDownTask();
@@ -25794,5 +25794,43 @@ public class TrainBuilderTest extends OperationsTestCase {
         Setup.setPickupEngineMessageFormat(Setup.getEngineAttributes());
         // allow routing through yard
         Setup.setCarRoutingViaYardsEnabled(true);
+    }
+
+    // the car with only one possible destination is routed first
+    @Test
+    public void testStagingCarsFewestDestinationsFirst() {
+        LocationManager lmanager = InstanceManager.getDefault(LocationManager.class);
+        Location staging = lmanager.newLocation("Staging");
+        Location acton = lmanager.newLocation("Acton");
+        Location boston = lmanager.newLocation("Boston");
+        Track stagingTrack = staging.addTrack("Staging 1", Track.STAGING);
+        Track actonSpur = acton.addTrack("Acton Spur", Track.SPUR);
+        Track bostonSpur = boston.addTrack("Boston Spur", Track.SPUR);
+        stagingTrack.setLength(500);
+        actonSpur.setLength(500);
+        bostonSpur.setLength(50); // room for one car
+        for (Location location : lmanager.getList()) {
+            location.addTypeName("Boxcar");
+            location.getTracksList().forEach(track -> track.addTypeName("Boxcar"));
+        }
+        actonSpur.setRoadOption(Track.EXCLUDE_ROADS);
+        actonSpur.addRoadName("BM");
+
+        Route route = InstanceManager.getDefault(RouteManager.class).newRoute("Staging Route");
+        route.addLocation(staging);
+        route.addLocation(acton);
+        route.addLocation(boston);
+        Train train = InstanceManager.getDefault(TrainManager.class).newTrain("Staging Train");
+        train.setRoute(route);
+
+        // CP can go to either spur, BM only to Boston
+        Car cp = JUnitOperationsUtil.createAndPlaceCar("CP", "1", "Boxcar", "40", stagingTrack, 0);
+        Car bm = JUnitOperationsUtil.createAndPlaceCar("BM", "2", "Boxcar", "40", stagingTrack, 10);
+
+        Assert.assertTrue(new TrainBuilder().build(train));
+        Assert.assertEquals(bostonSpur, bm.getDestinationTrack());
+        Assert.assertEquals(actonSpur, cp.getDestinationTrack());
+
+        JUnitOperationsUtil.checkOperationsShutDownTask();
     }
 }

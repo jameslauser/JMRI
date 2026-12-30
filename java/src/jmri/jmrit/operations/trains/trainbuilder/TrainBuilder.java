@@ -276,6 +276,7 @@ public class TrainBuilder extends TrainBuilderCars {
         manualBuild(); // adds cars to train based on user's requests
         removeCaboosesAndCarsWithFred(); // done with cabooses and FRED
         blockCarsFromStaging(); // block cars from staging
+        sortCarsFromStaging(); // fewest possible destinations first
         showTracksNotQuickService(); // list tracks that aren't using quick service
         
         addCarsToTrain(); // finds and adds cars to the train (main routine)
@@ -679,6 +680,7 @@ public class TrainBuilder extends TrainBuilderCars {
             saveCarFinalDestinations(); // save final destination and schedule
                                         // id
             blockCarsFromStaging(); // block cars from staging
+            sortCarsFromStaging(); // fewest possible destinations first
             addCarsToTrain(Setup.getNumberPasses(), true); // try normal build
                                                            // one pass
         }
